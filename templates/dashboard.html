@@ -1,0 +1,242 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — StyleLane Cloud Inventory{% endblock %}
+{% block page_heading %}Retail Operations Dashboard{% endblock %}
+
+{% block content %}
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <span class="kpi-label">Network Units in Stock</span>
+    <span class="kpi-value">{{ "{:,}".format(kpis.total_units) }}</span>
+    <span class="kpi-foot">{{ kpis.total_skus }} SKU entries across {{ kpis.stores_count }} stores</span>
+  </div>
+  <div class="kpi-card">
+    <span class="kpi-label">Low / Out-of-Stock SKUs</span>
+    <span class="kpi-value" style="color: {% if kpis.low_stock_count > 0 %}var(--accent){% else %}var(--success){% endif %};">
+      {{ kpis.low_stock_count }}
+    </span>
+    <span class="kpi-foot">{{ kpis.open_alerts_count }} unacknowledged SNS alert(s)</span>
+  </div>
+  <div class="kpi-card">
+    <span class="kpi-label">Active Shipments</span>
+    <span class="kpi-value" style="color: var(--primary);">{{ kpis.active_shipments_count }}</span>
+    <span class="kpi-foot">Pending, In Transit, or Delayed</span>
+  </div>
+  <div class="kpi-card">
+    <span class="kpi-label">Total Stock Valuation</span>
+    <span class="kpi-value">${{ "{:,.0f}".format(kpis.total_value) }}</span>
+    <span class="kpi-foot">Live retail shelf valuation</span>
+  </div>
+</div>
+
+<div class="grid-2" style="margin-bottom:20px;">
+  <!-- Multi-Store Health Visualizer -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Multi-Store Stock Health</div>
+        <div class="card-subtitle">Real-time shelf availability across all StyleLane branches</div>
+      </div>
+      <a href="{{ url_for('inventory') }}" class="btn btn-secondary btn-sm">Open Matrix</a>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:16px;">
+      {% for st in store_health %}
+        {% set total = st.total_skus if st.total_skus > 0 else 1 %}
+        {% set in_pct = (st.in_stock / total * 100)|round(1) %}
+        {% set low_pct = (st.low_stock / total * 100)|round(1) %}
+        {% set out_pct = (st.out_of_stock / total * 100)|round(1) %}
+        <div style="padding:12px 14px;border:1px solid {% if st.is_user_store %}rgba(99, 102, 241, 0.4){% else %}var(--border){% endif %};border-radius:11px;background:{% if st.is_user_store %}rgba(99, 102, 241, 0.14){% else %}rgba(9, 14, 28, 0.55){% endif %};">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap;">
+            <div>
+              <strong style="font-size:14px;">{{ st.store_name }}</strong>
+              <span class="badge badge-neutral" style="margin-left:6px;">{{ st.store_id }}</span>
+              {% if st.is_user_store %}
+                <span class="badge badge-primary">Your Store</span>
+              {% endif %}
+            </div>
+            <div style="font-size:12.5px;color:var(--text-muted);" class="num">
+              {{ st.total_units }} units • ${{ "{:,.0f}".format(st.valuation) }}
+            </div>
+          </div>
+
+          <div style="display:flex;height:10px;border-radius:999px;overflow:hidden;background:rgba(148, 163, 184, 0.18);margin-bottom:8px;">
+            <div style="width:{{ in_pct }}%;background:#10b981;" title="In Stock: {{ st.in_stock }}"></div>
+            <div style="width:{{ low_pct }}%;background:#f59e0b;" title="Low Stock: {{ st.low_stock }}"></div>
+            <div style="width:{{ out_pct }}%;background:#ef4444;" title="Out of Stock: {{ st.out_of_stock }}"></div>
+          </div>
+
+          <div style="display:flex;gap:14px;font-size:12px;color:var(--text-muted);">
+            <span style="color:var(--success);font-weight:600;">{{ st.in_stock }} Healthy</span>
+            <span style="color:var(--warning);font-weight:600;">{{ st.low_stock }} Low Stock</span>
+            <span style="color:var(--danger);font-weight:600;">{{ st.out_of_stock }} Out of Stock</span>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Quick Sale / Stock Trigger + Recent SNS Alerts -->
+  <div style="display:flex;flex-direction:column;gap:20px;">
+    {% if current_user.role in ('admin', 'store_manager') %}
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Quick Sale &amp; Automated SNS Trigger</div>
+          <div class="card-subtitle">Deduct shelf units to test real-time low-stock SNS alert publishing</div>
+        </div>
+      </div>
+      <form method="POST" action="{{ url_for('adjust_inventory_stock') }}" class="form-grid" style="align-items:end;">
+        <input type="hidden" name="adjust_mode" value="sale" />
+        <input type="hidden" name="next" value="dashboard" />
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="dashInvSelect">Store SKU</label>
+          <select class="select" id="dashInvSelect" name="inventory_id" required>
+            {% for item in all_inventory %}
+              {% if current_user.role == 'admin' or item.store_id == current_user.assigned_store_id %}
+                <option value="{{ item.inventory_id }}">
+                  {{ item.store_id }} | {{ item.sku }} — {{ item.product_name }} ({{ item.quantity }} left)
+                </option>
+              {% endif %}
+            {% endfor %}
+          </select>
+        </div>
+        <div style="display:flex;gap:10px;align-items:end;">
+          <div class="form-group" style="margin-bottom:0;flex:1;">
+            <label class="form-label" for="dashQty">Units Sold</label>
+            <input class="input" id="dashQty" name="amount" type="number" min="1" value="5" required />
+          </div>
+          <button type="submit" class="btn btn-primary">Record Sale</button>
+        </div>
+      </form>
+    </div>
+    {% endif %}
+
+    <div class="card" style="flex:1;">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Latest SNS Restock Alerts</div>
+          <div class="card-subtitle">Automated notifications dispatched when thresholds are breached</div>
+        </div>
+        <a href="{{ url_for('alerts') }}" class="btn btn-secondary btn-sm">View All</a>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        {% for a in recent_alerts %}
+          <div style="padding:11px 13px;border-radius:10px;border:1px solid var(--border);background:rgba(9, 14, 28, 0.55);">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+              <div>
+                {% if a.severity == 'CRITICAL' %}
+                  <span class="badge badge-danger">CRITICAL</span>
+                {% elif a.severity == 'WARNING' %}
+                  <span class="badge badge-warning">LOW STOCK</span>
+                {% elif a.severity == 'RESOLVED' %}
+                  <span class="badge badge-success">RESOLVED</span>
+                {% else %}
+                  <span class="badge badge-info">{{ a.severity }}</span>
+                {% endif %}
+                <span style="font-size:12px;font-weight:700;margin-left:6px;">{{ a.store_id }} • {{ a.sku }}</span>
+              </div>
+              <span style="font-size:11px;color:var(--text-muted);">{{ a.sns_status }}</span>
+            </div>
+            <div style="font-size:12.5px;color:var(--text-secondary);">{{ a.message }}</div>
+          </div>
+        {% else %}
+          <p style="font-size:13px;color:var(--text-muted);">No stock alerts logged yet.</p>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Priority Restock Queue & Active Shipments -->
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Priority Restock Needed</div>
+        <div class="card-subtitle">Items at or below store reorder thresholds</div>
+      </div>
+      <a href="{{ url_for('inventory', status='Low Stock') }}" class="btn btn-secondary btn-sm">Filter Inventory</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Store / SKU</th>
+            <th>Product</th>
+            <th>Stock</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in low_stock_items %}
+            <tr>
+              <td>
+                <strong>{{ item.store_id }}</strong>
+                <div style="font-size:12px;color:var(--text-muted);">{{ item.sku }}</div>
+              </td>
+              <td>{{ item.product_name }}</td>
+              <td class="num">
+                {% if item.stock_status == 'Out of Stock' %}
+                  <span class="badge badge-danger">0 / {{ item.reorder_level }}</span>
+                {% else %}
+                  <span class="badge badge-warning">{{ item.quantity }} / {{ item.reorder_level }}</span>
+                {% endif %}
+              </td>
+              <td>
+                <a href="{{ url_for('shipments', store_id=item.store_id, sku=item.sku) }}" class="btn btn-primary btn-sm">Restock</a>
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="4" style="color:var(--text-muted);text-align:center;">All shelves are healthy!</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Incoming Shipments</div>
+        <div class="card-subtitle">Live logistics pipeline across retail stores</div>
+      </div>
+      <a href="{{ url_for('shipments') }}" class="btn btn-secondary btn-sm">Track All</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Shipment</th>
+            <th>Destination</th>
+            <th>Qty</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for shp in active_shipments %}
+            <tr>
+              <td>
+                <strong>{{ shp.shipment_id }}</strong>
+                <div style="font-size:12px;color:var(--text-muted);">{{ shp.product_name }}</div>
+              </td>
+              <td>{{ shp.store_id }}</td>
+              <td class="num">+{{ shp.quantity_ordered }}</td>
+              <td>
+                {% if shp.status == 'Delayed' %}
+                  <span class="badge badge-danger">Delayed</span>
+                {% elif shp.status == 'In Transit' %}
+                  <span class="badge badge-info">In Transit</span>
+                {% else %}
+                  <span class="badge badge-warning">{{ shp.status }}</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="4" style="color:var(--text-muted);text-align:center;">No active shipments in transit.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

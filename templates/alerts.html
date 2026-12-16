@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}SNS Restock Alerts — StyleLane{% endblock %}
+{% block page_heading %}Automated Amazon SNS Restock Alerts{% endblock %}
+
+{% block content %}
+<div class="card" style="margin-bottom:20px;">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;">
+    <div>
+      <div class="card-title">Notification Channel Status</div>
+      <div class="card-subtitle">
+        {% if app_mode == 'aws' and is_sns_configured %}
+          Live Amazon SNS Topic Connected: <code style="font-size:12px;">{{ sns_topic_arn }}</code>
+        {% else %}
+          Running Local SNS Simulator — low-stock triggers log SNS payloads here; configure <code>SNS_TOPIC_ARN</code> &amp; AWS credentials for live email/SMS delivery.
+        {% endif %}
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <a href="{{ url_for('alerts', severity='ALL') }}" class="btn btn-sm {% if severity_filter == 'ALL' %}btn-primary{% else %}btn-secondary{% endif %}">All</a>
+      <a href="{{ url_for('alerts', severity='CRITICAL') }}" class="btn btn-sm {% if severity_filter == 'CRITICAL' %}btn-primary{% else %}btn-secondary{% endif %}">Critical</a>
+      <a href="{{ url_for('alerts', severity='WARNING') }}" class="btn btn-sm {% if severity_filter == 'WARNING' %}btn-primary{% else %}btn-secondary{% endif %}">Low Stock</a>
+      <a href="{{ url_for('alerts', severity='RESOLVED') }}" class="btn btn-sm {% if severity_filter == 'RESOLVED' %}btn-primary{% else %}btn-secondary{% endif %}">Resolved</a>
+    </div>
+  </div>
+
+  {% if current_user.role == 'admin' %}
+  <form method="POST" action="{{ url_for('test_sns_broadcast') }}" style="display:flex;gap:10px;margin-top:16px;padding-top:16px;border-top:1px solid var(--border);flex-wrap:wrap;">
+    <input class="input" name="message" style="flex:1;min-width:260px;" placeholder="Enter custom SNS broadcast message (or leave blank for default test alert)..." />
+    <button type="submit" class="btn btn-primary">Publish Test SNS Alert</button>
+  </form>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Severity</th>
+          <th>Store &amp; SKU</th>
+          <th>Alert Message</th>
+          <th>SNS Delivery</th>
+          <th>Timestamp</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in alerts %}
+          <tr>
+            <td>
+              {% if a.severity == 'CRITICAL' %}
+                <span class="badge badge-danger">CRITICAL</span>
+              {% elif a.severity == 'WARNING' %}
+                <span class="badge badge-warning">WARNING</span>
+              {% elif a.severity == 'RESOLVED' %}
+                <span class="badge badge-success">RESOLVED</span>
+              {% else %}
+                <span class="badge badge-info">{{ a.severity }}</span>
+              {% endif %}
+            </td>
+            <td>
+              <strong>{{ a.store_id }}</strong>
+              <div style="font-size:12px;color:var(--text-muted);">{{ a.sku }}</div>
+            </td>
+            <td style="max-width:440px;">
+              <div style="font-size:13px;">{{ a.message }}</div>
+              {% if a.acknowledged %}
+                <div style="font-size:11.5px;color:var(--success);margin-top:4px;">Acknowledged by {{ a.acknowledged_by }}</div>
+              {% endif %}
+            </td>
+            <td>
+              <span class="badge {% if a.sns_status == 'SENT' %}badge-success{% elif a.sns_status == 'FAILED' %}badge-danger{% else %}badge-info{% endif %}">
+                {{ a.sns_status }}
+              </span>
+              <div style="font-size:11px;color:var(--text-muted);font-family:monospace;margin-top:3px;">{{ a.sns_message_id }}</div>
+            </td>
+            <td style="font-size:12px;color:var(--text-muted);white-space:nowrap;">{{ a.created_at }}</td>
+            <td>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                {% if not a.acknowledged and a.can_ack %}
+                  <form method="POST" action="{{ url_for('acknowledge_alert') }}" style="display:inline;">
+                    <input type="hidden" name="alert_id" value="{{ a.alert_id }}" />
+                    <button type="submit" class="btn btn-secondary btn-sm">Acknowledge</button>
+                  </form>
+                {% endif %}
+                {% if a.store_id != 'ALL' and a.severity in ('CRITICAL', 'WARNING') %}
+                  <a href="{{ url_for('shipments', store_id=a.store_id, sku=a.sku) }}" class="btn btn-primary btn-sm">Restock</a>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:26px;">No alerts match this filter.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

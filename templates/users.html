@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% block title %}Users &amp; Role Administration — StyleLane{% endblock %}
+{% block page_heading %}Centralized Role &amp; Access Administration{% endblock %}
+
+{% block content %}
+<div class="grid-3" style="margin-bottom:20px;">
+  <div class="card">
+    <span class="badge badge-primary" style="margin-bottom:8px;">Administrator</span>
+    <p style="font-size:13px;color:var(--text-muted);">Full cross-store inventory CRUD, user role governance, store creation, and AWS IAM / SNS diagnostics.</p>
+  </div>
+  <div class="card">
+    <span class="badge badge-info" style="margin-bottom:8px;">Store Manager</span>
+    <p style="font-size:13px;color:var(--text-muted);">Scoped write access to their assigned retail store, restock requests, and read-only visibility across peer branches.</p>
+  </div>
+  <div class="card">
+    <span class="badge badge-warning" style="margin-bottom:8px;">Warehouse Staff</span>
+    <p style="font-size:13px;color:var(--text-muted);">Manages logistics transit statuses and marks incoming shipments Delivered to automatically replenish store shelves.</p>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <div class="card-title">Registered Staff Accounts ({{ users|length }})</div>
+      <div class="card-subtitle">Passwords are salted &amp; hashed; role checks are enforced on every Flask route</div>
+    </div>
+    <button type="button" class="btn btn-primary" onclick="openModal('addUserModal')">+ Create Role Account</button>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Staff Member</th>
+          <th>Email (Partition Key)</th>
+          <th>Role</th>
+          <th>Assigned Store Scope</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+          <tr>
+            <td>
+              <strong>{{ u.full_name }}</strong>
+              <div style="font-size:11.5px;color:var(--text-muted);">{{ u.user_id }}</div>
+            </td>
+            <td>{{ u.email }}</td>
+            <td>
+              {% if u.role == 'admin' %}
+                <span class="badge badge-primary">Administrator</span>
+              {% elif u.role == 'store_manager' %}
+                <span class="badge badge-info">Store Manager</span>
+              {% else %}
+                <span class="badge badge-warning">Warehouse Staff</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if u.assigned_store_id == 'ALL' %}
+                <span class="badge badge-neutral">All Stores</span>
+              {% else %}
+                <span class="badge badge-neutral">{{ u.assigned_store_id }}</span>
+                <span style="font-size:12px;color:var(--text-muted);margin-left:4px;">{{ store_map.get(u.assigned_store_id, '') }}</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if u.status == 'active' %}
+                <span class="badge badge-success">Active</span>
+              {% else %}
+                <span class="badge badge-danger">Inactive</span>
+              {% endif %}
+            </td>
+            <td>
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                onclick="openUserModal('{{ u.email|e }}', '{{ u.full_name|e }}', '{{ u.role }}', '{{ u.assigned_store_id }}', '{{ u.status }}')"
+              >Edit Permissions</button>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Modal: Add User -->
+<div class="modal-backdrop" id="addUserModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title">Create Staff User</div>
+      <button type="button" class="modal-close" onclick="closeModal('addUserModal')">&times;</button>
+    </div>
+    <form method="POST" action="{{ url_for('add_user') }}">
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">Full Name</label>
+          <input class="input" name="full_name" required placeholder="e.g. Priya Nair" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Work Email</label>
+          <input class="input" type="email" name="email" required placeholder="priya@stylelane.com" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Temporary Password (min 6 chars)</label>
+          <input class="input" type="password" name="password" minlength="6" required />
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">Role</label>
+            <select class="select" name="role" id="newRoleSelect" onchange="toggleStoreField('newRoleSelect', 'newStoreGroup')">
+              <option value="store_manager">Store Manager</option>
+              <option value="warehouse_staff">Warehouse Staff</option>
+              <option value="admin">Administrator</option>
+            </select>
+          </div>
+          <div class="form-group" id="newStoreGroup">
+            <label class="form-label">Assigned Store</label>
+            <select class="select" name="assigned_store_id">
+              {% for st in stores %}
+                <option value="{{ st.store_id }}">{{ st.store_id }} — {{ st.city }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('addUserModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Create User</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Edit User Role -->
+<div class="modal-backdrop" id="editUserModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title">Update User Permissions</div>
+      <button type="button" class="modal-close" onclick="closeModal('editUserModal')">&times;</button>
+    </div>
+    <form method="POST" action="{{ url_for('update_user_role') }}">
+      <input type="hidden" name="email" id="editUserEmail" />
+      <div class="modal-body">
+        <p id="editUserTitle" style="font-size:14px;font-weight:700;margin-bottom:14px;"></p>
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">Role</label>
+            <select class="select" name="role" id="editUserRole" onchange="toggleStoreField('editUserRole', 'editStoreGroup')">
+              <option value="admin">Administrator</option>
+              <option value="store_manager">Store Manager</option>
+              <option value="warehouse_staff">Warehouse Staff</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Account Status</label>
+            <select class="select" name="status" id="editUserStatus">
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+          <div class="form-group full" id="editStoreGroup">
+            <label class="form-label">Assigned Store (for Store Managers)</label>
+            <select class="select" name="assigned_store_id" id="editUserStore">
+              <option value="ALL">All Stores</option>
+              {% for st in stores %}
+                <option value="{{ st.store_id }}">{{ st.store_id }} — {{ st.store_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('editUserModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Permissions</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  function toggleStoreField(roleId, groupId) {
+    const role = document.getElementById(roleId).value;
+    document.getElementById(groupId).style.display = role === 'store_manager' ? 'flex' : 'none';
+  }
+
+  function openUserModal(email, name, role, storeId, status) {
+    document.getElementById('editUserEmail').value = email;
+    document.getElementById('editUserTitle').textContent = `${name} (${email})`;
+    document.getElementById('editUserRole').value = role;
+    document.getElementById('editUserStore').value = storeId;
+    document.getElementById('editUserStatus').value = status;
+    toggleStoreField('editUserRole', 'editStoreGroup');
+    openModal('editUserModal');
+  }
+</script>
+{% endblock %}

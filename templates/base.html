@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}StyleLane Cloud Inventory{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%236366f1'/%3E%3Cstop offset='100%25' stop-color='%23f43f5e'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='36' height='36' rx='9' fill='url(%23g)'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='800' font-size='16'%3ESL%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #070b16;
+      --surface: rgba(15, 23, 42, 0.78);
+      --surface-solid: #0f172a;
+      --surface-muted: rgba(30, 41, 59, 0.72);
+      --surface-hover: rgba(99, 102, 241, 0.09);
+      --sidebar-bg: rgba(7, 11, 22, 0.92);
+      --sidebar-hover: rgba(51, 65, 85, 0.55);
+      --sidebar-text: #cbd5e1;
+      --text: #f1f5f9;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --primary: #6366f1;
+      --primary-hover: #4f46e5;
+      --primary-soft: rgba(99, 102, 241, 0.18);
+      --accent: #f43f5e;
+      --success: #34d399;
+      --success-soft: rgba(16, 185, 129, 0.16);
+      --warning: #fbbf24;
+      --warning-soft: rgba(245, 158, 11, 0.16);
+      --danger: #fb7185;
+      --danger-soft: rgba(244, 63, 94, 0.16);
+      --info: #38bdf8;
+      --info-soft: rgba(56, 189, 248, 0.16);
+      --shadow-sm: 0 4px 20px -4px rgba(2, 6, 23, 0.45);
+      --shadow-md: 0 20px 44px -12px rgba(2, 6, 23, 0.7);
+      --radius: 15px;
+      --radius-sm: 9px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(circle at 10% 8%, rgba(99, 102, 241, 0.22), transparent 36%),
+        radial-gradient(circle at 90% 14%, rgba(244, 63, 94, 0.15), transparent 34%),
+        radial-gradient(circle at 75% 88%, rgba(16, 185, 129, 0.12), transparent 40%),
+        linear-gradient(160deg, #060913 0%, #0b1120 48%, #0f172a 100%);
+      background-attachment: fixed;
+      color: var(--text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+    a { color: inherit; text-decoration: none; }
+    button, input, select, textarea { font-family: inherit; }
+    code {
+      background: rgba(99, 102, 241, 0.15);
+      color: #c7d2fe;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 0.9em;
+    }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #070b16; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    /* Layout Shell */
+    .app-shell {
+      display: flex;
+      min-height: 100vh;
+    }
+    .sidebar {
+      width: 264px;
+      background: var(--sidebar-bg);
+      backdrop-filter: blur(18px);
+      border-right: 1px solid var(--border);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      inset: 0 auto 0 0;
+      z-index: 40;
+      transition: transform 0.25s ease;
+    }
+    .sidebar-brand {
+      padding: 22px 22px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand-mark {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #6366f1, #f43f5e);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 16px;
+      color: #ffffff;
+      box-shadow: 0 8px 20px rgba(99, 102, 241, 0.42);
+    }
+    .brand-title { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; color: #f8fafc; }
+    .brand-sub { font-size: 11px; color: var(--text-muted); font-weight: 500; }
+
+    .sidebar-nav {
+      padding: 16px 12px;
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .nav-section-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #64748b;
+      font-weight: 700;
+      padding: 12px 12px 6px;
+    }
+    .nav-link {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 13px;
+      border-radius: 10px;
+      color: var(--sidebar-text);
+      font-size: 14px;
+      font-weight: 500;
+      transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+    }
+    .nav-link-left { display: flex; align-items: center; gap: 11px; }
+    .nav-link svg { width: 18px; height: 18px; opacity: 0.85; flex-shrink: 0; }
+    .nav-link:hover { background: var(--sidebar-hover); color: #ffffff; }
+    .nav-link.active {
+      background: linear-gradient(90deg, rgba(99, 102, 241, 0.92), rgba(79, 70, 229, 0.72));
+      color: #ffffff;
+      font-weight: 600;
+      box-shadow: 0 6px 18px rgba(99, 102, 241, 0.34);
+    }
+    .nav-pill {
+      background: linear-gradient(135deg, #f43f5e, #e11d48);
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      min-width: 20px;
+      text-align: center;
+    }
+
+    .sidebar-footer {
+      padding: 16px;
+      border-top: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.55);
+    }
+    .user-chip {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .user-avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #334155, #1e293b);
+      border: 1px solid var(--border-strong);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 13px;
+      color: #f8fafc;
+      flex-shrink: 0;
+    }
+    .user-name { font-size: 13px; font-weight: 700; color: #f8fafc; }
+    .user-role { font-size: 11px; color: var(--text-muted); }
+
+    /* Main Content Area */
+    .main-area {
+      flex: 1;
+      margin-left: 264px;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .topbar {
+      background: rgba(9, 14, 28, 0.76);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 25;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 14px; }
+    .mobile-menu-btn {
+      display: none;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      cursor: pointer;
+      color: var(--text);
+    }
+    .page-title {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #f8fafc;
+    }
+    .topbar-badges { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .content-wrap {
+      padding: 24px 28px 44px;
+      max-width: 1440px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    /* Badges & Status Pills */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+    .badge-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .badge-success { background: var(--success-soft); color: var(--success); border-color: rgba(16, 185, 129, 0.28); }
+    .badge-warning { background: var(--warning-soft); color: var(--warning); border-color: rgba(245, 158, 11, 0.28); }
+    .badge-danger { background: var(--danger-soft); color: var(--danger); border-color: rgba(244, 63, 94, 0.28); }
+    .badge-info { background: var(--info-soft); color: var(--info); border-color: rgba(56, 189, 248, 0.28); }
+    .badge-primary { background: var(--primary-soft); color: #a5b4fc; border-color: rgba(99, 102, 241, 0.34); }
+    .badge-neutral { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.2); }
+
+    /* Cards & Grids */
+    .card {
+      background: var(--surface);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+      padding: 20px 22px;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .card-title { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; color: #f8fafc; }
+    .card-subtitle { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+    .kpi-card {
+      background: linear-gradient(155deg, rgba(22, 33, 58, 0.9), rgba(15, 23, 42, 0.8));
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+    .kpi-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-md);
+      border-color: rgba(99, 102, 241, 0.38);
+    }
+    .kpi-label { font-size: 11.5px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi-value { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: #f8fafc; }
+    .kpi-foot { font-size: 12px; color: var(--text-muted); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 9px 15px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .btn-sm { padding: 6px 11px; font-size: 12px; border-radius: 7px; }
+    .btn-primary {
+      background: linear-gradient(135deg, #6366f1, #4f46e5);
+      color: #ffffff;
+      box-shadow: 0 6px 16px rgba(79, 70, 229, 0.32);
+    }
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #818cf8, #4f46e5);
+      transform: translateY(-1px);
+    }
+    .btn-secondary {
+      background: rgba(30, 41, 59, 0.8);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+    .btn-secondary:hover { background: rgba(51, 65, 85, 0.85); color: #ffffff; }
+    .btn-success {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28);
+    }
+    .btn-success:hover { background: linear-gradient(135deg, #34d399, #059669); }
+    .btn-warning { background: #d97706; color: #ffffff; }
+    .btn-danger {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border-color: rgba(244, 63, 94, 0.35);
+    }
+    .btn-danger:hover { background: #e11d48; color: #ffffff; }
+    .btn-ghost-dark {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.06);
+      color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .btn-ghost-dark:hover { background: rgba(255, 255, 255, 0.14); color: #ffffff; }
+
+    /* Forms & Filters */
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .input, .select, .textarea {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: rgba(9, 14, 28, 0.85);
+      color: var(--text);
+      font-size: 13.5px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .input::placeholder, .textarea::placeholder { color: #64748b; }
+    .input:focus, .select:focus, .textarea:focus {
+      border-color: #818cf8;
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.25);
+    }
+    .select option { background: #0f172a; color: #f1f5f9; }
+    .filter-bar .input, .filter-bar .select { width: auto; min-width: 170px; }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .form-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+    .form-group.full { grid-column: 1 / -1; }
+    .form-label { font-size: 12.5px; font-weight: 700; color: var(--text-secondary); }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: rgba(9, 14, 28, 0.55);
+    }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13.5px; }
+    th {
+      background: rgba(15, 23, 42, 0.92);
+      color: #94a3b8;
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    td {
+      padding: 12px 14px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+      vertical-align: middle;
+      color: var(--text);
+    }
+    tr:last-child td { border-bottom: none; }
+    tbody tr { transition: background 0.12s ease; }
+    tbody tr:hover { background: var(--surface-hover); }
+    .num { font-variant-numeric: tabular-nums; font-weight: 600; }
+
+    /* Progress Bars */
+    .progress-track {
+      width: 100%;
+      height: 7px;
+      background: rgba(148, 163, 184, 0.18);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-fill { height: 100%; border-radius: 999px; transition: width 0.3s ease; }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.72);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 60;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: #0f172a;
+      border-radius: 16px;
+      width: 100%;
+      max-width: 560px;
+      max-height: 92vh;
+      overflow-y: auto;
+      box-shadow: 0 28px 60px -12px rgba(2, 6, 23, 0.85);
+      border: 1px solid var(--border-strong);
+      animation: popIn 0.18s ease-out;
+    }
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.96) translateY(6px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .modal-head {
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .modal-title { font-size: 17px; font-weight: 800; color: #f8fafc; }
+    .modal-close {
+      background: rgba(148, 163, 184, 0.14);
+      border: 1px solid var(--border);
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 16px;
+      color: var(--text-secondary);
+    }
+    .modal-close:hover { background: rgba(148, 163, 184, 0.25); color: #ffffff; }
+    .modal-body { padding: 20px 22px; }
+    .modal-foot {
+      padding: 14px 22px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      background: rgba(9, 14, 28, 0.65);
+    }
+
+    /* Toasts */
+    .toast-stack {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      z-index: 80;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-width: 420px;
+    }
+    .toast {
+      background: rgba(15, 23, 42, 0.94);
+      backdrop-filter: blur(12px);
+      color: #f8fafc;
+      border: 1px solid var(--border-strong);
+      border-left: 4px solid var(--primary);
+      border-radius: 10px;
+      padding: 12px 14px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13.5px;
+      font-weight: 500;
+    }
+    .toast.success { border-left-color: var(--success); }
+    .toast.warning { border-left-color: var(--warning); }
+    .toast.error { border-left-color: var(--danger); }
+    .toast.info { border-left-color: var(--info); }
+    .toast-close {
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: var(--text-muted);
+      font-size: 15px;
+      line-height: 1;
+    }
+
+    .sidebar-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.65);
+      z-index: 35;
+    }
+
+    .code-box {
+      background: #060a14;
+      color: #e2e8f0;
+      border: 1px solid var(--border);
+      padding: 14px 16px;
+      border-radius: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      overflow-x: auto;
+      line-height: 1.55;
+      white-space: pre;
+    }
+
+    .subcard {
+      background: rgba(9, 14, 28, 0.52);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+    }
+
+    @media (max-width: 960px) {
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+      .sidebar-overlay.open { display: block; }
+      .main-area { margin-left: 0; }
+      .mobile-menu-btn { display: inline-flex; }
+      .grid-2, .grid-3, .form-grid { grid-template-columns: 1fr; }
+      .content-wrap { padding: 18px 16px 32px; }
+      .topbar { padding: 12px 16px; }
+    }
+  </style>
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+  <!-- Flash Toasts -->
+  <div class="toast-stack" id="toastStack">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="toast {{ category }}">
+            <span>{{ message }}</span>
+            <button class="toast-close" type="button" onclick="this.parentElement.remove()">&times;</button>
+          </div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+  </div>
+
+  {% if current_user %}
+  <div class="app-shell">
+    <div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar(false)"></div>
+    <aside class="sidebar" id="appSidebar">
+      <div class="sidebar-brand">
+        <div class="brand-mark">
+          <div class="brand-icon">SL</div>
+          <div>
+            <div class="brand-title">StyleLane</div>
+            <div class="brand-sub">Cloud Retail Inventory</div>
+          </div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="nav-section-label">Operations</div>
+        <a href="{{ url_for('dashboard') }}" class="nav-link {% if request.endpoint == 'dashboard' %}active{% endif %}">
+          <span class="nav-link-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            Dashboard
+          </span>
+        </a>
+        <a href="{{ url_for('inventory') }}" class="nav-link {% if request.endpoint == 'inventory' %}active{% endif %}">
+          <span class="nav-link-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+            Multi-Store Inventory
+          </span>
+        </a>
+        <a href="{{ url_for('shipments') }}" class="nav-link {% if request.endpoint == 'shipments' %}active{% endif %}">
+          <span class="nav-link-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>
+            Shipments
+          </span>
+        </a>
+        <a href="{{ url_for('stores') }}" class="nav-link {% if request.endpoint == 'stores' %}active{% endif %}">
+          <span class="nav-link-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/></svg>
+            Store Locations
+          </span>
+        </a>
+        <a href="{{ url_for('alerts') }}" class="nav-link {% if request.endpoint == 'alerts' %}active{% endif %}">
+          <span class="nav-link-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+            SNS Restock Alerts
+          </span>
+          {% if unread_alert_count > 0 %}
+            <span class="nav-pill">{{ unread_alert_count }}</span>
+          {% endif %}
+        </a>
+
+        {% if current_user.role == 'admin' %}
+        <div class="nav-section-label">Governance &amp; AWS</div>
+        <a href="{{ url_for('users') }}" class="nav-link {% if request.endpoint == 'users' %}active{% endif %}">
+          <span class="nav-link-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            Users &amp; Roles
+          </span>
+        </a>
+        <a href="{{ url_for('aws_status') }}" class="nav-link {% if request.endpoint == 'aws_status' %}active{% endif %}">
+          <span class="nav-link-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
+            AWS Cloud &amp; IAM
+          </span>
+        </a>
+        {% endif %}
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-chip">
+          <div class="user-avatar">{{ current_user.full_name[:2]|upper }}</div>
+          <div style="min-width:0">
+            <div class="user-name">{{ current_user.full_name }}</div>
+            <div class="user-role">{{ role_labels.get(current_user.role, current_user.role) }}</div>
+          </div>
+        </div>
+        <a href="{{ url_for('logout') }}" class="btn btn-ghost-dark btn-sm">Sign Out</a>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="mobile-menu-btn" type="button" onclick="toggleSidebar(true)" aria-label="Open menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <h1 class="page-title">{% block page_heading %}Overview{% endblock %}</h1>
+        </div>
+        <div class="topbar-badges">
+          {% if current_user.assigned_store_id != 'ALL' %}
+            <span class="badge badge-primary">Store Scope: {{ current_user.assigned_store_id }}</span>
+          {% else %}
+            <span class="badge badge-neutral">Scope: All Stores</span>
+          {% endif %}
+          {% if app_mode == 'aws' %}
+            <span class="badge badge-success"><span class="badge-dot"></span>AWS Cloud ({{ aws_region }})</span>
+          {% else %}
+            <span class="badge badge-info"><span class="badge-dot"></span>Local Demo Mode</span>
+          {% endif %}
+        </div>
+      </header>
+
+      <main class="content-wrap">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+  {% else %}
+    {% block auth_content %}{% endblock %}
+  {% endif %}
+
+  <script>
+    function toggleSidebar(open) {
+      const sb = document.getElementById('appSidebar');
+      const ov = document.getElementById('sidebarOverlay');
+      if (!sb || !ov) return;
+      sb.classList.toggle('open', open);
+      ov.classList.toggle('open', open);
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('open');
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove('open');
+    }
+
+    function showToast(message, category = 'success') {
+      const stack = document.getElementById('toastStack');
+      if (!stack) return;
+      const toast = document.createElement('div');
+      toast.className = `toast ${category}`;
+      toast.innerHTML = `<span>${message}</span><button class="toast-close" type="button" onclick="this.parentElement.remove()">&times;</button>`;
+      stack.appendChild(toast);
+      setTimeout(() => {
+        toast.style.transition = 'opacity 0.35s ease';
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 350);
+      }, 4500);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        document.querySelectorAll('.modal-backdrop.open').forEach((m) => m.classList.remove('open'));
+      }
+    });
+
+    document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) backdrop.classList.remove('open');
+      });
+    });
+
+    setTimeout(() => {
+      document.querySelectorAll('#toastStack .toast').forEach((t) => {
+        t.style.transition = 'opacity 0.35s ease';
+        t.style.opacity = '0';
+        setTimeout(() => t.remove(), 350);
+      });
+    }, 5500);
+
+    function filterTableRows(inputId, tableId) {
+      const input = document.getElementById(inputId);
+      const table = document.getElementById(tableId);
+      if (!input || !table) return;
+      const q = input.value.trim().toLowerCase();
+      table.querySelectorAll('tbody tr').forEach((row) => {
+        row.style.display = row.textContent.toLowerCase().includes(q) ? '' : 'none';
+      });
+    }
+
+    function exportTableToCSV(tableId, filename) {
+      const table = document.getElementById(tableId);
+      if (!table) return;
+      const rows = Array.from(table.querySelectorAll('tr')).filter((r) => r.style.display !== 'none');
+      const csv = rows
+        .map((row) =>
+          Array.from(row.querySelectorAll('th, td'))
+            .slice(0, -1)
+            .map((cell) => '"' + cell.innerText.replace(/\s+/g, ' ').trim().replace(/"/g, '""') + '"')
+            .join(',')
+        )
+        .join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = filename;
+      link.click();
+    }
+  </script>
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

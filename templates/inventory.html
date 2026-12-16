@@ -1,0 +1,355 @@
+{% extends "base.html" %}
+{% block title %}Multi-Store Inventory — StyleLane{% endblock %}
+{% block page_heading %}Multi-Store Inventory Control{% endblock %}
+
+{% block content %}
+<div class="card" style="margin-bottom:20px;">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+    <div style="display:flex;gap:8px;">
+      <button type="button" class="btn btn-primary" id="tabLedgerBtn" onclick="switchInvTab('ledger')">Store Inventory Ledger</button>
+      <button type="button" class="btn btn-secondary" id="tabMatrixBtn" onclick="switchInvTab('matrix')">Multi-Store SKU Matrix</button>
+    </div>
+
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button type="button" class="btn btn-secondary" onclick="exportTableToCSV('inventoryTable', 'stylelane-inventory.csv')">Export CSV</button>
+      {% if current_user.role in ('admin', 'store_manager') %}
+        <button type="button" class="btn btn-primary" onclick="openModal('addProductModal')">+ Add Product to Store</button>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Filter Bar -->
+  <form method="GET" action="{{ url_for('inventory') }}" class="filter-bar" style="margin-bottom:0;">
+    <input class="input" type="search" id="invSearch" placeholder="Search SKU, product, supplier..." oninput="filterTableRows('invSearch', 'inventoryTable')" />
+    <select class="select" name="store_id" onchange="this.form.submit()">
+      <option value="ALL" {% if selected_store == 'ALL' %}selected{% endif %}>All Stores</option>
+      {% for st in stores %}
+        <option value="{{ st.store_id }}" {% if selected_store == st.store_id %}selected{% endif %}>{{ st.store_id }} — {{ st.city }}</option>
+      {% endfor %}
+    </select>
+    <select class="select" name="status" onchange="this.form.submit()">
+      <option value="ALL" {% if selected_status == 'ALL' %}selected{% endif %}>All Statuses</option>
+      <option value="In Stock" {% if selected_status == 'In Stock' %}selected{% endif %}>In Stock</option>
+      <option value="Low Stock" {% if selected_status == 'Low Stock' %}selected{% endif %}>Low Stock</option>
+      <option value="Out of Stock" {% if selected_status == 'Out of Stock' %}selected{% endif %}>Out of Stock</option>
+    </select>
+    <select class="select" name="category" onchange="this.form.submit()">
+      <option value="ALL" {% if selected_category == 'ALL' %}selected{% endif %}>All Categories</option>
+      {% for cat in categories %}
+        <option value="{{ cat }}" {% if selected_category == cat %}selected{% endif %}>{{ cat }}</option>
+      {% endfor %}
+    </select>
+    {% if selected_store != 'ALL' or selected_status != 'ALL' or selected_category != 'ALL' %}
+      <a href="{{ url_for('inventory') }}" class="btn btn-secondary btn-sm">Reset Filters</a>
+    {% endif %}
+  </form>
+</div>
+
+<!-- Tab 1: Store Inventory Ledger -->
+<div id="ledgerTab" class="card">
+  <div class="table-wrap">
+    <table id="inventoryTable">
+      <thead>
+        <tr>
+          <th>SKU &amp; Product</th>
+          <th>Store</th>
+          <th>Shelf / Variant</th>
+          <th>Stock Level</th>
+          <th>Price</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+          {% set ratio = ((item.quantity / (item.reorder_level * 2)) * 100) if item.reorder_level > 0 else 100 %}
+          {% set clamped = 100 if ratio > 100 else ratio %}
+          <tr>
+            <td>
+              <strong>{{ item.product_name }}</strong>
+              <div style="font-size:12px;color:var(--text-muted);">{{ item.sku }} • {{ item.category }} • {{ item.supplier }}</div>
+            </td>
+            <td>
+              <span class="badge badge-neutral">{{ item.store_id }}</span>
+              <div style="font-size:12px;color:var(--text-muted);margin-top:3px;">{{ item.store_name }}</div>
+            </td>
+            <td>
+              <div style="font-size:13px;">{{ item.shelf_location }}</div>
+              <div style="font-size:12px;color:var(--text-muted);">{{ item.variant }}</div>
+            </td>
+            <td style="min-width:140px;">
+              <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px;" class="num">
+                <span>{{ item.quantity }} units</span>
+                <span style="color:var(--text-muted);">Min {{ item.reorder_level }}</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" style="width:{{ clamped }}%;background:{% if item.stock_status == 'Out of Stock' %}#ef4444{% elif item.stock_status == 'Low Stock' %}#f59e0b{% else %}#10b981{% endif %};"></div>
+              </div>
+            </td>
+            <td class="num">${{ "%.2f"|format(item.unit_price) }}</td>
+            <td>
+              {% if item.stock_status == 'In Stock' %}
+                <span class="badge badge-success"><span class="badge-dot"></span>In Stock</span>
+              {% elif item.stock_status == 'Low Stock' %}
+                <span class="badge badge-warning"><span class="badge-dot"></span>Low Stock</span>
+              {% else %}
+                <span class="badge badge-danger"><span class="badge-dot"></span>Out of Stock</span>
+              {% endif %}
+            </td>
+            <td>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                {% if item.can_edit %}
+                  <form method="POST" action="{{ url_for('adjust_inventory_stock') }}" style="display:inline;">
+                    <input type="hidden" name="inventory_id" value="{{ item.inventory_id }}" />
+                    <input type="hidden" name="adjust_mode" value="delta" />
+                    <input type="hidden" name="amount" value="-1" />
+                    <button type="submit" class="btn btn-secondary btn-sm" title="Sell 1 unit">-1</button>
+                  </form>
+                  <button
+                    type="button"
+                    class="btn btn-primary btn-sm"
+                    onclick="openAdjustModal('{{ item.inventory_id }}', '{{ item.product_name|e }}', '{{ item.store_id }}', {{ item.quantity }})"
+                  >Adjust</button>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    onclick="openEditModal('{{ item.inventory_id }}', '{{ item.product_name|e }}', {{ item.reorder_level }}, {{ item.unit_price }}, '{{ item.shelf_location|e }}', '{{ item.supplier|e }}')"
+                  >Edit</button>
+                {% else %}
+                  <span style="font-size:12px;color:var(--text-muted);">Read-only</span>
+                {% endif %}
+                <a href="{{ url_for('shipments', store_id=item.store_id, sku=item.sku) }}" class="btn btn-secondary btn-sm">Order</a>
+              </div>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:26px;">No inventory records match the selected filters.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Tab 2: Multi-Store SKU Comparison Matrix -->
+<div id="matrixTab" class="card" style="display:none;">
+  <div class="card-header">
+    <div>
+      <div class="card-title">Cross-Store Product Visibility Matrix</div>
+      <div class="card-subtitle">Compare stock availability for each SKU across every retail branch to prevent stockouts</div>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>SKU</th>
+          <th>Product Name</th>
+          {% for st in stores %}
+            <th>{{ st.store_id }} ({{ st.city }})</th>
+          {% endfor %}
+          <th>Network Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in sku_matrix %}
+          <tr>
+            <td><strong>{{ row.sku }}</strong></td>
+            <td>{{ row.product_name }}</td>
+            {% for st in stores %}
+              {% set cell = row.stores.get(st.store_id) %}
+              <td class="num">
+                {% if cell %}
+                  {% if cell.status == 'Out of Stock' %}
+                    <span class="badge badge-danger">0 (Out)</span>
+                  {% elif cell.status == 'Low Stock' %}
+                    <span class="badge badge-warning">{{ cell.qty }} (Low)</span>
+                  {% else %}
+                    <span class="badge badge-success">{{ cell.qty }}</span>
+                  {% endif %}
+                {% else %}
+                  <span style="color:#94a3b8;font-weight:400;">—</span>
+                {% endif %}
+              </td>
+            {% endfor %}
+            <td class="num"><strong>{{ row.total_qty }}</strong></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Modal: Add Product -->
+<div class="modal-backdrop" id="addProductModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title">Add Product SKU to Store</div>
+      <button type="button" class="modal-close" onclick="closeModal('addProductModal')">&times;</button>
+    </div>
+    <form method="POST" action="{{ url_for('add_inventory_item') }}">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">Target Store</label>
+            <select class="select" name="store_id" required>
+              {% for st in stores %}
+                {% if current_user.role == 'admin' or st.store_id == current_user.assigned_store_id %}
+                  <option value="{{ st.store_id }}">{{ st.store_id }} — {{ st.store_name }}</option>
+                {% endif %}
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">SKU Code</label>
+            <input class="input" name="sku" required placeholder="e.g. SKU-SL-210" />
+          </div>
+          <div class="form-group full">
+            <label class="form-label">Product Name</label>
+            <input class="input" name="product_name" required placeholder="e.g. Cashmere Wrap Coat" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Category</label>
+            <input class="input" name="category" value="Outerwear" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Size / Color Variant</label>
+            <input class="input" name="variant" value="M / Black" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Initial Quantity</label>
+            <input class="input" name="quantity" type="number" min="0" value="25" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Reorder Alert Threshold</label>
+            <input class="input" name="reorder_level" type="number" min="1" value="10" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Unit Price ($)</label>
+            <input class="input" name="unit_price" type="number" step="0.01" min="0" value="149.00" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Shelf Location</label>
+            <input class="input" name="shelf_location" value="Aisle A-01" />
+          </div>
+          <div class="form-group full">
+            <label class="form-label">Supplier</label>
+            <input class="input" name="supplier" value="StyleLane Central Supply" />
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('addProductModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Product</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Adjust Stock -->
+<div class="modal-backdrop" id="adjustModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title">Adjust Shelf Stock</div>
+      <button type="button" class="modal-close" onclick="closeModal('adjustModal')">&times;</button>
+    </div>
+    <form method="POST" action="{{ url_for('adjust_inventory_stock') }}">
+      <input type="hidden" name="inventory_id" id="adjInvId" />
+      <div class="modal-body">
+        <p id="adjSubtitle" style="font-size:13.5px;color:var(--text-muted);margin-bottom:16px;"></p>
+        <div class="form-group">
+          <label class="form-label">Adjustment Type</label>
+          <select class="select" name="adjust_mode">
+            <option value="sale">Record Sale / Deduct Units</option>
+            <option value="delta">Add Restock Units (+)</option>
+            <option value="set">Set Exact Shelf Count</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Quantity</label>
+          <input class="input" type="number" name="amount" min="0" value="5" required />
+        </div>
+        <div style="background:var(--info-soft);color:var(--info);padding:10px 12px;border-radius:9px;font-size:12.5px;">
+          If the resulting quantity drops to or below the item's reorder threshold, StyleLane will automatically dispatch an Amazon SNS alert.
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('adjustModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Apply Stock Change</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Edit Product Settings & Delete -->
+<div class="modal-backdrop" id="editModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title">Edit Product Settings</div>
+      <button type="button" class="modal-close" onclick="closeModal('editModal')">&times;</button>
+    </div>
+    <form method="POST" action="{{ url_for('update_inventory_details') }}">
+      <input type="hidden" name="inventory_id" id="editInvId" />
+      <div class="modal-body">
+        <p id="editSubtitle" style="font-size:13.5px;font-weight:700;margin-bottom:14px;"></p>
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">Reorder Threshold</label>
+            <input class="input" type="number" min="1" name="reorder_level" id="editReorder" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Unit Price ($)</label>
+            <input class="input" type="number" step="0.01" min="0" name="unit_price" id="editPrice" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Shelf Location</label>
+            <input class="input" name="shelf_location" id="editShelf" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Supplier</label>
+            <input class="input" name="supplier" id="editSupplier" required />
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot" style="justify-content:space-between;">
+        <button type="submit" form="deleteInvForm" class="btn btn-danger btn-sm">Remove SKU</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('editModal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Update Settings</button>
+        </div>
+      </div>
+    </form>
+    <form id="deleteInvForm" method="POST" action="{{ url_for('delete_inventory_item') }}">
+      <input type="hidden" name="inventory_id" id="deleteInvId" />
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  function switchInvTab(tab) {
+    const isLedger = tab === 'ledger';
+    document.getElementById('ledgerTab').style.display = isLedger ? 'block' : 'none';
+    document.getElementById('matrixTab').style.display = isLedger ? 'none' : 'block';
+    document.getElementById('tabLedgerBtn').className = isLedger ? 'btn btn-primary' : 'btn btn-secondary';
+    document.getElementById('tabMatrixBtn').className = isLedger ? 'btn btn-secondary' : 'btn btn-primary';
+  }
+
+  function openAdjustModal(invId, name, storeId, currentQty) {
+    document.getElementById('adjInvId').value = invId;
+    document.getElementById('adjSubtitle').textContent = `${name} (${storeId}) — Currently ${currentQty} units on shelf.`;
+    openModal('adjustModal');
+  }
+
+  function openEditModal(invId, name, reorder, price, shelf, supplier) {
+    document.getElementById('editInvId').value = invId;
+    document.getElementById('deleteInvId').value = invId;
+    document.getElementById('editSubtitle').textContent = name;
+    document.getElementById('editReorder').value = reorder;
+    document.getElementById('editPrice').value = price;
+    document.getElementById('editShelf').value = shelf;
+    document.getElementById('editSupplier').value = supplier;
+    openModal('editModal');
+  }
+</script>
+{% endblock %}

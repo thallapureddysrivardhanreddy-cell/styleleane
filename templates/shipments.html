@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% block title %}Shipments — StyleLane Cloud Inventory{% endblock %}
+{% block page_heading %}Shipment Tracking &amp; Restock Receiving{% endblock %}
+
+{% block content %}
+<div class="card" style="margin-bottom:20px;">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <a href="{{ url_for('shipments', status='ALL') }}" class="btn btn-sm {% if status_filter == 'ALL' %}btn-primary{% else %}btn-secondary{% endif %}">All</a>
+      {% for st in statuses %}
+        <a href="{{ url_for('shipments', status=st) }}" class="btn btn-sm {% if status_filter == st %}btn-primary{% else %}btn-secondary{% endif %}">{{ st }}</a>
+      {% endfor %}
+    </div>
+
+    {% if can_create_shipment %}
+      <button type="button" class="btn btn-primary" onclick="openModal('createShipmentModal')">+ New Restock Shipment</button>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <div class="card-title">Store Replenishment Pipeline</div>
+      <div class="card-subtitle">Marking any shipment as Delivered automatically increments store shelf inventory &amp; resolves open alerts</div>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Shipment ID</th>
+          <th>Destination Store</th>
+          <th>Product &amp; SKU</th>
+          <th>Order Qty</th>
+          <th>Carrier &amp; Tracking</th>
+          <th>ETA / Delivered</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for shp in shipments %}
+          <tr>
+            <td>
+              <strong>{{ shp.shipment_id }}</strong>
+              <div style="font-size:11.5px;color:var(--text-muted);">By {{ shp.created_by }}</div>
+            </td>
+            <td>
+              <span class="badge badge-neutral">{{ shp.store_id }}</span>
+              <div style="font-size:12px;color:var(--text-muted);margin-top:3px;">{{ shp.store_name }}</div>
+            </td>
+            <td>
+              <strong>{{ shp.product_name }}</strong>
+              <div style="font-size:12px;color:var(--text-muted);">{{ shp.sku }} • {{ shp.supplier }}</div>
+            </td>
+            <td class="num">+{{ shp.quantity_ordered }} units</td>
+            <td>
+              <div style="font-size:13px;">{{ shp.carrier }}</div>
+              <div style="font-size:12px;color:var(--text-muted);font-family:monospace;">{{ shp.tracking_number }}</div>
+            </td>
+            <td>
+              {% if shp.status == 'Delivered' %}
+                <span style="font-size:12px;color:var(--success);font-weight:600;">{{ shp.delivered_at }}</span>
+              {% else %}
+                <span style="font-size:12.5px;">{{ shp.expected_delivery }}</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if shp.status == 'Delivered' %}
+                <span class="badge badge-success">Delivered</span>
+              {% elif shp.status == 'In Transit' %}
+                <span class="badge badge-info">In Transit</span>
+              {% elif shp.status == 'Delayed' %}
+                <span class="badge badge-danger">Delayed</span>
+              {% elif shp.status == 'Cancelled' %}
+                <span class="badge badge-neutral">Cancelled</span>
+              {% else %}
+                <span class="badge badge-warning">Pending</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if shp.status not in ('Delivered', 'Cancelled') %}
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                  {% if current_user.role in ('admin', 'warehouse_staff') or (current_user.role == 'store_manager' and current_user.assigned_store_id == shp.store_id) %}
+                    <form method="POST" action="{{ url_for('update_shipment_status') }}" style="display:inline;">
+                      <input type="hidden" name="shipment_id" value="{{ shp.shipment_id }}" />
+                      <input type="hidden" name="status" value="Delivered" />
+                      <button type="submit" class="btn btn-success btn-sm">Mark Delivered</button>
+                    </form>
+                  {% endif %}
+
+                  {% if can_update_transit %}
+                    <form method="POST" action="{{ url_for('update_shipment_status') }}" style="display:inline-flex;gap:4px;">
+                      <input type="hidden" name="shipment_id" value="{{ shp.shipment_id }}" />
+                      <select class="select" name="status" style="padding:4px 8px;font-size:12px;width:auto;" onchange="this.form.submit()">
+                        <option value="">Move to...</option>
+                        <option value="Pending">Pending</option>
+                        <option value="In Transit">In Transit</option>
+                        <option value="Delayed">Delayed</option>
+                        <option value="Cancelled">Cancelled</option>
+                      </select>
+                    </form>
+                  {% endif %}
+                </div>
+              {% else %}
+                <span style="font-size:12px;color:var(--text-muted);">Completed</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:26px;">No shipments found for this status filter.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Modal: Create Restock Shipment -->
+<div class="modal-backdrop {% if prefill_store or prefill_sku %}open{% endif %}" id="createShipmentModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title">Create Restock Shipment</div>
+      <button type="button" class="modal-close" onclick="closeModal('createShipmentModal')">&times;</button>
+    </div>
+    <form method="POST" action="{{ url_for('add_shipment') }}">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">Destination Store</label>
+            <select class="select" name="store_id" required>
+              {% for st in stores %}
+                {% if current_user.role != 'store_manager' or st.store_id == current_user.assigned_store_id %}
+                  <option value="{{ st.store_id }}" {% if prefill_store == st.store_id %}selected{% endif %}>
+                    {{ st.store_id }} — {{ st.city }}
+                  </option>
+                {% endif %}
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">SKU Code</label>
+            <input class="input" name="sku" list="skuSuggestions" value="{{ prefill_sku }}" required placeholder="e.g. SKU-SL-103" />
+            <datalist id="skuSuggestions">
+              {% for inv in inventory_items %}
+                <option value="{{ inv.sku }}">{{ inv.product_name }} ({{ inv.store_id }})</option>
+              {% endfor %}
+            </datalist>
+          </div>
+          <div class="form-group full">
+            <label class="form-label">Product Name (auto-filled if SKU exists in store)</label>
+            <input class="input" name="product_name" placeholder="Leave blank if existing store SKU, or enter name" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Order Quantity</label>
+            <input class="input" type="number" name="quantity_ordered" min="1" value="25" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Expected Delivery Date</label>
+            <input class="input" type="date" name="expected_delivery" value="2026-12-20" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Carrier</label>
+            <select class="select" name="carrier">
+              <option value="FedEx Priority Freight">FedEx Priority Freight</option>
+              <option value="UPS Supply Chain">UPS Supply Chain</option>
+              <option value="DHL Express">DHL Express</option>
+              <option value="StyleLane Fleet">StyleLane Internal Fleet</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Tracking Number (Optional)</label>
+            <input class="input" name="tracking_number" placeholder="Auto-generated if blank" />
+          </div>
+          <div class="form-group full">
+            <label class="form-label">Supplier</label>
+            <input class="input" name="supplier" placeholder="Auto-detected for existing SKU" />
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('createShipmentModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Dispatch Restock Order</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

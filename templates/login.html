@@ -1,0 +1,215 @@
+{% extends "base.html" %}
+{% block title %}Sign In — StyleLane Cloud Inventory{% endblock %}
+
+{% block extra_head %}
+<style>
+  .auth-page {
+    min-height: 100vh;
+    display: grid;
+    grid-template-columns: 1.1fr 0.9fr;
+  }
+  .auth-hero {
+    padding: 48px 56px;
+    color: #ffffff;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    border-right: 1px solid var(--border);
+    background:
+      radial-gradient(circle at 18% 22%, rgba(99, 102, 241, 0.25), transparent 45%),
+      radial-gradient(circle at 80% 78%, rgba(244, 63, 94, 0.18), transparent 45%),
+      rgba(7, 11, 22, 0.55);
+  }
+  .auth-brand { display: flex; align-items: center; gap: 12px; }
+  .auth-logo {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #6366f1, #f43f5e);
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 18px;
+    box-shadow: 0 10px 24px rgba(99, 102, 241, 0.4);
+  }
+  .hero-headline {
+    font-size: clamp(28px, 3.6vw, 44px);
+    font-weight: 800;
+    line-height: 1.12;
+    letter-spacing: -0.03em;
+    margin: 24px 0 16px;
+    background: linear-gradient(135deg, #ffffff 30%, #c7d2fe 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .hero-copy { color: #cbd5e1; font-size: 16px; max-width: 520px; line-height: 1.65; }
+  .feature-pills {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 32px;
+    max-width: 560px;
+  }
+  .feature-box {
+    background: rgba(15, 23, 42, 0.72);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .feature-box strong { display: block; font-size: 13.5px; color: #f8fafc; margin-bottom: 4px; }
+  .feature-box span { font-size: 12.5px; color: #94a3b8; }
+
+  .auth-panel {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 36px 24px;
+  }
+  .auth-card {
+    width: 100%;
+    max-width: 440px;
+    background: rgba(15, 23, 42, 0.82);
+    backdrop-filter: blur(18px);
+    border: 1px solid var(--border-strong);
+    border-radius: 18px;
+    padding: 32px;
+    box-shadow: 0 28px 60px -15px rgba(2, 6, 23, 0.85);
+  }
+  .demo-accounts {
+    margin-top: 22px;
+    padding-top: 18px;
+    border-top: 1px solid var(--border);
+  }
+  .demo-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+  }
+  .demo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .demo-btn {
+    text-align: left;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    background: rgba(9, 14, 28, 0.7);
+    border-radius: 10px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+  }
+  .demo-btn:hover {
+    border-color: #818cf8;
+    background: rgba(99, 102, 241, 0.16);
+    transform: translateY(-1px);
+  }
+  .demo-btn strong { display: block; font-size: 12.5px; color: #f8fafc; }
+  .demo-btn span { font-size: 11px; color: var(--text-muted); }
+
+  @media (max-width: 900px) {
+    .auth-page { grid-template-columns: 1fr; }
+    .auth-hero { padding: 32px 24px; border-right: none; border-bottom: 1px solid var(--border); }
+    .feature-pills { grid-template-columns: 1fr; }
+  }
+</style>
+{% endblock %}
+
+{% block auth_content %}
+<div class="auth-page">
+  <section class="auth-hero">
+    <div class="auth-brand">
+      <div class="auth-logo">SL</div>
+      <div>
+        <div style="font-weight:800;font-size:19px;">StyleLane</div>
+        <div style="font-size:12px;color:#94a3b8;">AWS Cloud Retail Inventory Platform</div>
+      </div>
+    </div>
+
+    <div>
+      <span class="badge badge-primary">Powered by DynamoDB &bull; SNS &bull; IAM &bull; EC2</span>
+      <h1 class="hero-headline">Real-time multi-store inventory &amp; automated restock alerts.</h1>
+      <p class="hero-copy">
+        Eliminate delayed restock alerts, track shipments across every retail storefront, and enforce centralized role-based access control on AWS.
+      </p>
+
+      <div class="feature-pills">
+        <div class="feature-box">
+          <strong>Amazon SNS Alerts</strong>
+          <span>Instant notifications when shelf stock drops to reorder thresholds.</span>
+        </div>
+        <div class="feature-box">
+          <strong>Amazon DynamoDB</strong>
+          <span>Low-latency multi-store inventory, shipments &amp; audit logs.</span>
+        </div>
+        <div class="feature-box">
+          <strong>Role-Based Security</strong>
+          <span>Scoped Store Managers, Warehouse Staff &amp; Admin IAM alignment.</span>
+        </div>
+        <div class="feature-box">
+          <strong>Shipment Auto-Restock</strong>
+          <span>Confirming delivery automatically replenishes shelf quantities.</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="font-size:12.5px;color:#94a3b8;">
+      Mode: {% if app_mode == 'aws' %}Live AWS Cloud ({{ aws_region }}){% else %}Local Demo Mode (Boto3 Ready){% endif %}
+    </div>
+  </section>
+
+  <section class="auth-panel">
+    <div class="auth-card">
+      <h2 style="font-size:22px;font-weight:800;letter-spacing:-0.02em;margin-bottom:6px;color:#f8fafc;">Sign in to StyleLane</h2>
+      <p style="font-size:13.5px;color:var(--text-muted);margin-bottom:22px;">
+        Access your store operations console with centralized role credentials.
+      </p>
+
+      <form method="POST" action="{{ url_for('login') }}">
+        <div class="form-group">
+          <label class="form-label" for="email">Work Email</label>
+          <input class="input" id="email" name="email" type="email" required placeholder="name@stylelane.com" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="password">Password</label>
+          <input class="input" id="password" name="password" type="password" required placeholder="Enter password" />
+        </div>
+        <button class="btn btn-primary" style="width:100%;margin-top:6px;padding:11px;" type="submit">
+          Sign In to Workspace
+        </button>
+      </form>
+
+      <div class="demo-accounts">
+        <div class="demo-title">Quick-Fill Demo Role Accounts</div>
+        <div class="demo-grid">
+          <button type="button" class="demo-btn" onclick="fillDemo('admin@stylelane.com', 'Admin@123')">
+            <strong>Administrator</strong>
+            <span>All stores + AWS IAM</span>
+          </button>
+          <button type="button" class="demo-btn" onclick="fillDemo('nyc.manager@stylelane.com', 'Manager@123')">
+            <strong>NYC Manager</strong>
+            <span>Store STR-NYC-01</span>
+          </button>
+          <button type="button" class="demo-btn" onclick="fillDemo('la.manager@stylelane.com', 'Manager@123')">
+            <strong>LA Manager</strong>
+            <span>Store STR-LA-02</span>
+          </button>
+          <button type="button" class="demo-btn" onclick="fillDemo('warehouse@stylelane.com', 'Warehouse@123')">
+            <strong>Warehouse Staff</strong>
+            <span>Shipments &amp; Receiving</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  function fillDemo(email, password) {
+    document.getElementById('email').value = email;
+    document.getElementById('password').value = password;
+  }
+</script>
+{% endblock %}

@@ -1,0 +1,21 @@
+# Environment & Secrets
+.env
+*.env.local
+
+# Python Bytecode & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+
+# Local Demo Persistence & Logs
+stylelane_local_data.json
+*.log
+
+# OS & Editor Files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

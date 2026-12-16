@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}Store Locations — StyleLane Cloud Inventory{% endblock %}
+{% block page_heading %}Retail Store Network{% endblock %}
+
+{% block content %}
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;gap:12px;flex-wrap:wrap;">
+  <p style="font-size:14px;color:var(--text-muted);">
+    Unified multi-store visibility across all physical StyleLane boutiques and flagship locations.
+  </p>
+  {% if current_user.role == 'admin' %}
+    <button type="button" class="btn btn-primary" onclick="openModal('addStoreModal')">+ Register New Store</button>
+  {% endif %}
+</div>
+
+<div class="grid-2">
+  {% for st in stores %}
+    <div class="card">
+      <div class="card-header" style="margin-bottom:12px;">
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="card-title">{{ st.store_name }}</span>
+            <span class="badge badge-neutral">{{ st.store_id }}</span>
+          </div>
+          <div class="card-subtitle">{{ st.address or (st.city ~ ', ' ~ st.state) }}</div>
+        </div>
+        <span class="badge badge-success">{{ st.status|title }}</span>
+      </div>
+
+      <div class="grid-3" style="margin:14px 0;gap:10px;">
+        <div style="background:rgba(9, 14, 28, 0.55);padding:10px 12px;border-radius:10px;border:1px solid var(--border);">
+          <div style="font-size:11px;color:var(--text-muted);font-weight:700;">SHELF UNITS</div>
+          <div class="num" style="font-size:20px;margin-top:2px;">{{ st.total_units }}</div>
+          <div style="font-size:11.5px;color:var(--text-muted);">{{ st.sku_count }} SKUs</div>
+        </div>
+        <div style="background:rgba(9, 14, 28, 0.55);padding:10px 12px;border-radius:10px;border:1px solid var(--border);">
+          <div style="font-size:11px;color:var(--text-muted);font-weight:700;">VALUATION</div>
+          <div class="num" style="font-size:20px;margin-top:2px;">${{ "{:,.0f}".format(st.valuation) }}</div>
+          <div style="font-size:11.5px;color:var(--text-muted);">Retail Stock</div>
+        </div>
+        <div style="background:rgba(9, 14, 28, 0.55);padding:10px 12px;border-radius:10px;border:1px solid var(--border);">
+          <div style="font-size:11px;color:var(--text-muted);font-weight:700;">RESTOCK RISK</div>
+          <div class="num" style="font-size:20px;margin-top:2px;color:{% if st.low_count > 0 %}var(--accent){% else %}var(--success){% endif %};">
+            {{ st.low_count }}
+          </div>
+          <div style="font-size:11.5px;color:var(--text-muted);">{{ st.active_shipments }} incoming</div>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;padding-top:12px;border-top:1px solid var(--border);gap:10px;flex-wrap:wrap;">
+        <div style="font-size:12.5px;color:var(--text-muted);">
+          <strong>Manager:</strong> {{ st.manager_name }} ({{ st.manager_email or 'Unassigned' }})
+        </div>
+        <a href="{{ url_for('inventory', store_id=st.store_id) }}" class="btn btn-secondary btn-sm">Inspect Inventory</a>
+      </div>
+    </div>
+  {% endfor %}
+</div>
+
+{% if current_user.role == 'admin' %}
+<div class="modal-backdrop" id="addStoreModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title">Register New StyleLane Store</div>
+      <button type="button" class="modal-close" onclick="closeModal('addStoreModal')">&times;</button>
+    </div>
+    <form method="POST" action="{{ url_for('add_store') }}">
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">Store ID</label>
+            <input class="input" name="store_id" required placeholder="e.g. STR-SEA-05" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Store Name</label>
+            <input class="input" name="store_name" required placeholder="StyleLane Seattle Pike" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">City</label>
+            <input class="input" name="city" required placeholder="Seattle" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">State</label>
+            <input class="input" name="state" placeholder="WA" />
+          </div>
+          <div class="form-group full">
+            <label class="form-label">Street Address</label>
+            <input class="input" name="address" placeholder="410 Pine St, Seattle, WA 98101" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Manager Name</label>
+            <input class="input" name="manager_name" placeholder="Jordan Lee" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Manager Email</label>
+            <input class="input" type="email" name="manager_email" placeholder="sea.manager@stylelane.com" />
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('addStoreModal')">Cancel</button>
+        <button type="submit" class="btn btn-primary">Create Store</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

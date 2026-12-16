@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}AWS Cloud &amp; IAM Diagnostics — StyleLane{% endblock %}
+{% block page_heading %}AWS Architecture, DynamoDB &amp; IAM Setup{% endblock %}
+
+{% block content %}
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <span class="kpi-label">Active Storage Mode</span>
+    <span class="kpi-value" style="font-size:22px;color:{% if diag.mode == 'aws' %}var(--success){% else %}var(--info){% endif %};">
+      {% if diag.mode == 'aws' %}Amazon DynamoDB{% else %}Local Demo Mode{% endif %}
+    </span>
+    <span class="kpi-foot">{{ diag.status_reason }}</span>
+  </div>
+  <div class="kpi-card">
+    <span class="kpi-label">AWS IAM / STS Identity</span>
+    <span class="kpi-value" style="font-size:18px;">
+      {% if diag.identity %}{{ diag.identity.account }}{% else %}Not Attached{% endif %}
+    </span>
+    <span class="kpi-foot">
+      {% if diag.identity %}{{ diag.identity.arn }}{% else %}Attach EC2 IAM Role or configure AWS CLI/.env{% endif %}
+    </span>
+  </div>
+  <div class="kpi-card">
+    <span class="kpi-label">Amazon SNS Topic</span>
+    <span class="kpi-value" style="font-size:20px;">{{ diag.sns.status }}</span>
+    <span class="kpi-foot" style="word-break:break-all;">{{ diag.sns.topic_arn }}</span>
+  </div>
+  <div class="kpi-card">
+    <span class="kpi-label">Amazon EC2 Host</span>
+    <span class="kpi-value" style="font-size:20px;">
+      {% if diag.ec2_detected %}EC2 Instance{% else %}Local Workstation{% endif %}
+    </span>
+    <span class="kpi-foot">Region: {{ diag.region }} • Gunicorn ready</span>
+  </div>
+</div>
+
+<!-- Section 1: DynamoDB Schema & Table Status -->
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header">
+    <div>
+      <div class="card-title">1. Amazon DynamoDB Database Design (5 Tables)</div>
+      <div class="card-subtitle">Create these 5 tables manually in AWS Console (DynamoDB &rarr; Tables &rarr; Create table) using the exact Partition Keys below</div>
+    </div>
+  </div>
+  <div class="table-wrap" style="margin-bottom:16px;">
+    <table>
+      <thead>
+        <tr>
+          <th>Table Name</th>
+          <th>Partition Key</th>
+          <th>Key Type</th>
+          <th>Live Status</th>
+          <th>Items</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in diag.tables %}
+          <tr>
+            <td><strong>{{ t.table_name }}</strong></td>
+            <td><code>{{ t.partition_key }}</code></td>
+            <td>{{ t.key_type }}</td>
+            <td>
+              <span class="badge {% if t.status == 'ACTIVE' %}badge-success{% elif t.status == 'LOCAL_JSON' %}badge-info{% else %}badge-danger{% endif %}">
+                {{ t.status }}
+              </span>
+            </td>
+            <td class="num">{{ t.item_count }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div style="background:rgba(9, 14, 28, 0.55);border:1px solid var(--border);border-radius:10px;padding:14px 16px;font-size:13px;color:var(--text-secondary);">
+    <strong>Manual AWS Console Steps:</strong>
+    1. Open <strong>Amazon DynamoDB</strong> in region <code>{{ diag.region }}</code> &rarr; click <strong>Create table</strong>.<br />
+    2. Enter the exact <strong>Table name</strong> and <strong>Partition key</strong> (type <code>String</code>) shown above; leave Sort key blank and choose <strong>Default settings</strong>.<br />
+    3. Repeat for all 5 tables. Once all 5 show <strong>ACTIVE</strong>, set <code>APP_MODE=aws</code> in <code>.env</code> and restart <code>app.py</code>.
+  </div>
+</div>
+
+<div class="grid-2" style="margin-bottom:20px;">
+  <!-- Section 2: Amazon SNS Controls -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">2. Amazon SNS Automated Alerts</div>
+        <div class="card-subtitle">Subscribe store managers &amp; verify live email/SMS notifications</div>
+      </div>
+    </div>
+
+    <form method="POST" action="{{ url_for('subscribe_sns_email') }}" style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
+      <input class="input" style="flex:1;" type="email" name="endpoint" required placeholder="manager@stylelane.com" />
+      <button type="submit" class="btn btn-primary">Subscribe Email</button>
+    </form>
+
+    <form method="POST" action="{{ url_for('test_sns_broadcast') }}" style="margin-bottom:16px;">
+      <input type="hidden" name="next" value="aws_status" />
+      <button type="submit" class="btn btn-secondary" style="width:100%;">Send Test SNS Notification Now</button>
+    </form>
+
+    <div style="font-size:12.5px;font-weight:700;margin-bottom:8px;">Active Topic Subscriptions ({{ diag.sns.subscriptions|length }})</div>
+    {% if diag.sns.subscriptions %}
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        {% for sub in diag.sns.subscriptions %}
+          <div style="font-size:12.5px;padding:8px 10px;background:rgba(9, 14, 28, 0.55);border:1px solid var(--border);border-radius:8px;display:flex;justify-content:space-between;">
+            <span>{{ sub.Protocol|upper }}: {{ sub.Endpoint }}</span>
+            <span class="badge badge-neutral">{{ 'Pending' if sub.SubscriptionArn == 'PendingConfirmation' else 'Confirmed' }}</span>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p style="font-size:12.5px;color:var(--text-muted);">No live SNS subscriptions fetched yet (configure <code>SNS_TOPIC_ARN</code> and AWS credentials to view live subscribers).</p>
+    {% endif %}
+  </div>
+
+  <!-- Section 3: AWS IAM Least-Privilege Policy -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">3. AWS IAM Policy for EC2 Role</div>
+        <div class="card-subtitle">Attach to an EC2 Instance Profile (<code>StyleLane-EC2-Inventory-Role</code>)</div>
+      </div>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="copyText('iamPolicyCode')">Copy JSON</button>
+    </div>
+    <pre class="code-box" id="iamPolicyCode">{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:GetItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:Scan",
+        "dynamodb:Query",
+        "dynamodb:DescribeTable"
+      ],
+      "Resource": "arn:aws:dynamodb:{{ diag.region }}:*:table/StyleLane_*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "sns:Publish",
+        "sns:Subscribe",
+        "sns:GetTopicAttributes",
+        "sns:ListSubscriptionsByTopic"
+      ],
+      "Resource": "arn:aws:sns:{{ diag.region }}:*:StyleLane-Restock-Alerts"
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["sts:GetCallerIdentity"],
+      "Resource": "*"
+    }
+  ]
+}</pre>
+  </div>
+</div>
+
+<!-- Section 4: Amazon EC2 Deployment -->
+<div class="card">
+  <div class="card-header">
+    <div>
+      <div class="card-title">4. Amazon EC2 Production Deployment Commands</div>
+      <div class="card-subtitle">Launch Amazon Linux 2023 or Ubuntu LTS with the IAM Instance Profile above and open port 80 / 5000</div>
+    </div>
+    <button type="button" class="btn btn-secondary btn-sm" onclick="copyText('ec2CmdBox')">Copy Commands</button>
+  </div>
+  <pre class="code-box" id="ec2CmdBox">sudo apt update &amp;&amp; sudo apt install -y python3 python3-pip python3-venv
+python3 -m venv venv &amp;&amp; source venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env   # Set APP_MODE=aws, AWS_REGION={{ diag.region }}, and SNS_TOPIC_ARN
+gunicorn --workers 3 --bind 0.0.0.0:5000 app:app</pre>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  function copyText(elementId) {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    navigator.clipboard.writeText(el.innerText).then(() => {
+      showToast('Copied snippet to clipboard.', 'success');
+    });
+  }
+</script>
+{% endblock %}
