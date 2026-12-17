@@ -43,7 +43,7 @@ APP_MODE = os.environ.get("APP_MODE", "auto").strip().lower()  # auto | aws | lo
 AWS_REGION = os.environ.get("AWS_REGION", "us-east-1").strip()
 SNS_TOPIC_ARN = os.environ.get("SNS_TOPIC_ARN", "").strip()
 DEFAULT_ALERT_EMAIL = os.environ.get(
-    "SNS_ALERT_EMAIL", "thallapureddysrivardhanreddy@gmail.com"
+    "SNS_ALERT_EMAIL", "sagarpathuri100@gmail.com"
 ).strip()
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -331,7 +331,7 @@ class StyleLaneBackend:
         AWS_REGION = os.environ.get("AWS_REGION", "us-east-1").strip()
         SNS_TOPIC_ARN = os.environ.get("SNS_TOPIC_ARN", "").strip()
         DEFAULT_ALERT_EMAIL = os.environ.get(
-            "SNS_ALERT_EMAIL", "thallapureddysrivardhanreddy@gmail.com"
+            "SNS_ALERT_EMAIL", "sagarpathuri100@gmail.com"
         ).strip()
         for key, env_key, default_name in (
             ("users", "DDB_USERS_TABLE", "StyleLane_Users"),
