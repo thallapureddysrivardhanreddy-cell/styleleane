@@ -59,8 +59,20 @@
               {% endif %}
             </td>
             <td>
-              <strong>{{ a.store_id }}</strong>
-              <div style="font-size:12px;color:var(--text-muted);">{{ a.sku }}</div>
+              <div style="display:flex;align-items:center;gap:10px;">
+                {% if a.image_url %}
+                  <img
+                    class="product-thumb-sm"
+                    src="{{ a.image_url }}"
+                    alt="{{ a.product_name }}"
+                    onclick="openImageLightbox(this.src, '{{ a.product_name|e }}', '{{ a.store_id }} • {{ a.sku }}')"
+                  />
+                {% endif %}
+                <div>
+                  <strong>{{ a.store_id }}</strong>
+                  <div style="font-size:12px;color:var(--text-muted);">{{ a.sku }}</div>
+                </div>
+              </div>
             </td>
             <td style="max-width:440px;">
               <div style="font-size:13px;">{{ a.message }}</div>

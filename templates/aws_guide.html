@@ -34,6 +34,57 @@
   </div>
 </div>
 
+<!-- Connect & Verify AWS Account -->
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header">
+    <div>
+      <div class="card-title">Connect &amp; Verify Your AWS Account</div>
+      <div class="card-subtitle">
+        Save IAM keys locally in git-ignored <code>.env</code> (or attach an EC2 IAM Role), verify STS/DynamoDB/SNS live, and subscribe <code>{{ default_alert_email }}</code>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <form method="POST" action="{{ url_for('verify_aws_status') }}" style="display:inline;">
+        <button type="submit" class="btn btn-secondary">Verify AWS Connection</button>
+      </form>
+      <form method="POST" action="{{ url_for('provision_aws_stack') }}" style="display:inline;">
+        <input type="hidden" name="alert_email" value="{{ default_alert_email }}" />
+        <button type="submit" class="btn btn-success">Auto-Create Tables &amp; SNS</button>
+      </form>
+    </div>
+  </div>
+
+  <form method="POST" action="{{ url_for('connect_aws_env') }}" class="form-grid">
+    <div class="form-group">
+      <label class="form-label">AWS Access Key ID (IAM User)</label>
+      <input class="input" name="aws_access_key_id" placeholder="AKIA..." autocomplete="off" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">AWS Secret Access Key</label>
+      <input class="input" type="password" name="aws_secret_access_key" placeholder="Enter IAM secret key (stored only in local .env)" autocomplete="off" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">AWS Region</label>
+      <select class="select" name="aws_region">
+        {% for reg in ['us-east-1', 'us-east-2', 'us-west-2', 'ap-south-1', 'eu-west-1'] %}
+          <option value="{{ reg }}" {% if diag.region == reg %}selected{% endif %}>{{ reg }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">SNS Alert Gmail</label>
+      <input class="input" type="email" name="alert_email" value="{{ default_alert_email }}" required />
+    </div>
+    <div class="form-group full" style="display:flex;flex-direction:row;align-items:end;gap:12px;flex-wrap:wrap;">
+      <div style="flex:1;min-width:240px;">
+        <label class="form-label" style="display:block;margin-bottom:6px;">Existing SNS Topic ARN (Optional — leave blank to auto-create)</label>
+        <input class="input" name="sns_topic_arn" value="{{ diag.sns.topic_arn if diag.sns.is_configured else '' }}" placeholder="arn:aws:sns:{{ diag.region }}:123456789012:StyleLane-Restock-Alerts" />
+      </div>
+      <button type="submit" class="btn btn-primary">Save &amp; Test AWS Account</button>
+    </div>
+  </form>
+</div>
+
 <!-- Section 1: DynamoDB Schema & Table Status -->
 <div class="card" style="margin-bottom:20px;">
   <div class="card-header">
@@ -90,7 +141,7 @@
     </div>
 
     <form method="POST" action="{{ url_for('subscribe_sns_email') }}" style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
-      <input class="input" style="flex:1;" type="email" name="endpoint" required placeholder="manager@stylelane.com" />
+      <input class="input" style="flex:1;" type="email" name="endpoint" required value="{{ default_alert_email }}" placeholder="manager@stylelane.com" />
       <button type="submit" class="btn btn-primary">Subscribe Email</button>
     </form>
 

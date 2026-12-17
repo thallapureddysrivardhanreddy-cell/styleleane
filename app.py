@@ -5,11 +5,13 @@ Backend built with Python Flask & AWS Boto3 (DynamoDB, SNS, IAM/STS, EC2 support
 
 import json
 import os
+import re
 import secrets
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
 from functools import wraps
+from xml.sax.saxutils import escape as xml_escape
 
 import boto3
 from botocore.config import Config as BotoConfig
@@ -17,6 +19,7 @@ from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
 from dotenv import load_dotenv
 from flask import (
     Flask,
+    Response,
     flash,
     jsonify,
     redirect,
@@ -39,6 +42,12 @@ app.secret_key = os.environ.get("FLASK_SECRET_KEY", secrets.token_hex(32))
 APP_MODE = os.environ.get("APP_MODE", "auto").strip().lower()  # auto | aws | local
 AWS_REGION = os.environ.get("AWS_REGION", "us-east-1").strip()
 SNS_TOPIC_ARN = os.environ.get("SNS_TOPIC_ARN", "").strip()
+DEFAULT_ALERT_EMAIL = os.environ.get(
+    "SNS_ALERT_EMAIL", "thallapureddysrivardhanreddy@gmail.com"
+).strip()
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+ENV_FILE = os.path.join(BASE_DIR, ".env")
 
 TABLES = {
     "users": os.environ.get("DDB_USERS_TABLE", "StyleLane_Users").strip(),
@@ -56,7 +65,7 @@ TABLE_KEY_SCHEMA = {
     "alerts": ("alert_id", "String"),
 }
 
-LOCAL_DB_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stylelane_local_data.json")
+LOCAL_DB_FILE = os.path.join(BASE_DIR, "stylelane_local_data.json")
 
 ROLE_LABELS = {
     "admin": "Administrator",
@@ -100,6 +109,141 @@ def from_dynamodb_safe(obj):
 def is_real_sns_arn(arn):
     """Check whether SNS_TOPIC_ARN is configured with a real non-placeholder ARN."""
     return bool(arn and arn.startswith("arn:aws:sns:") and "123456789012" not in arn)
+
+
+def sanitize_image_url(raw_url, sku, category="Apparel"):
+    """Validate optional custom image URL or compact data URI; fall back to built-in SVG route."""
+    fallback = f"/product-image/{sku}?category={category}"
+    url = (raw_url or "").strip()
+    if not url:
+        return fallback
+    if url.startswith("/product-image/"):
+        return url
+    if re.match(r"^https?://[^\s<>'\"]{3,}$", url, re.IGNORECASE):
+        return url[:1000]
+    if re.match(
+        r"^data:image/(png|jpeg|jpg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+$",
+        url,
+        re.IGNORECASE,
+    ) and len(url) <= 220000:
+        return url
+    return fallback
+
+
+def resolve_item_image(item):
+    """Return a usable image URL for any inventory item, even pre-existing records."""
+    sku = item.get("sku", "SKU-SL-000")
+    cat = item.get("category", "Apparel")
+    return sanitize_image_url(item.get("image_url", ""), sku, cat)
+
+
+def render_product_svg(sku, category="Apparel", name=""):
+    """Generate a studio-styled SVG product illustration without requiring a static/ folder."""
+    sku_clean = re.sub(r"[^A-Z0-9\-]", "", (sku or "SKU").upper())[:18] or "SKU"
+    cat_key = (category or "Apparel").strip().lower()
+
+    palettes = {
+        "SKU-SL-101": ("#1e293b", "#4f46e5", "#d6c3a5", "#b89f7d", "blazer"),
+        "SKU-SL-102": ("#1c1917", "#b45309", "#c89b6e", "#9a6b3f", "trench"),
+        "SKU-SL-103": ("#0f172a", "#0284c7", "#3b5998", "#1e3a8a", "denim"),
+        "SKU-SL-104": ("#1e1b18", "#d97706", "#6b3f28", "#432415", "bag"),
+        "SKU-SL-105": ("#132a2e", "#10b981", "#f1ece1", "#d6cfc2", "shirt"),
+        "SKU-SL-106": ("#271913", "#f43f5e", "#92400e", "#451a03", "glasses"),
+        "SKU-SL-107": ("#18181b", "#8b5cf6", "#4b5563", "#374151", "knit"),
+    }
+
+    if sku_clean in palettes:
+        bg1, accent, main_col, shade_col, shape = palettes[sku_clean]
+    elif "outer" in cat_key or "coat" in cat_key or "blazer" in cat_key or "jacket" in cat_key:
+        bg1, accent, main_col, shade_col, shape = ("#1e293b", "#6366f1", "#cbd5e1", "#94a3b8", "blazer")
+    elif "denim" in cat_key or "pant" in cat_key or "jean" in cat_key:
+        bg1, accent, main_col, shade_col, shape = ("#0f172a", "#38bdf8", "#3b5998", "#1e3a8a", "denim")
+    elif "bag" in cat_key or "accessor" in cat_key:
+        bg1, accent, main_col, shade_col, shape = ("#1f1726", "#f43f5e", "#9a5b3c", "#6b3b24", "bag")
+    elif "knit" in cat_key or "sweater" in cat_key:
+        bg1, accent, main_col, shade_col, shape = ("#18181b", "#a855f7", "#64748b", "#475569", "knit")
+    else:
+        bg1, accent, main_col, shade_col, shape = ("#0f1f2e", "#34d399", "#e2e8f0", "#cbd5e1", "shirt")
+
+    if shape == "blazer":
+        art = f"""
+        <path d="M95 66 L128 54 L144 74 L160 54 L193 66 L212 152 L184 158 L175 98 L175 186 L113 186 L113 98 L104 158 L76 152 Z" fill="{main_col}" stroke="{shade_col}" stroke-width="2.5" stroke-linejoin="round"/>
+        <polygon points="128,54 144,106 118,96" fill="{shade_col}"/>
+        <polygon points="160,54 144,106 170,96" fill="{shade_col}"/>
+        <line x1="144" y1="106" x2="144" y2="186" stroke="{shade_col}" stroke-width="2"/>
+        <circle cx="151" cy="126" r="3" fill="#334155"/><circle cx="151" cy="146" r="3" fill="#334155"/>
+        <rect x="154" y="96" width="16" height="5" rx="2" fill="{accent}"/>
+        """
+    elif shape == "trench":
+        art = f"""
+        <path d="M98 58 L128 48 L144 64 L160 48 L190 58 L210 172 L182 175 L172 104 L178 192 L110 192 L116 104 L106 175 L78 172 Z" fill="{main_col}" stroke="{shade_col}" stroke-width="2.5" stroke-linejoin="round"/>
+        <rect x="114" y="122" width="60" height="8" rx="3" fill="{shade_col}"/>
+        <rect x="139" y="120" width="10" height="12" rx="2" fill="#451a03"/>
+        <circle cx="134" cy="88" r="2.8" fill="#451a03"/><circle cx="154" cy="88" r="2.8" fill="#451a03"/>
+        <circle cx="134" cy="106" r="2.8" fill="#451a03"/><circle cx="154" cy="106" r="2.8" fill="#451a03"/>
+        """
+    elif shape == "denim":
+        art = f"""
+        <path d="M104 54 L184 54 L190 188 L156 190 L144 108 L132 190 L98 188 Z" fill="{main_col}" stroke="{shade_col}" stroke-width="2.5" stroke-linejoin="round"/>
+        <line x1="104" y1="68" x2="184" y2="68" stroke="#f59e0b" stroke-width="2" stroke-dasharray="4 3"/>
+        <line x1="144" y1="68" x2="144" y2="108" stroke="#f59e0b" stroke-width="2"/>
+        <path d="M106 86 Q124 88 126 70" fill="none" stroke="#f59e0b" stroke-width="2"/>
+        <path d="M182 86 Q164 88 162 70" fill="none" stroke="#f59e0b" stroke-width="2"/>
+        <rect x="98" y="178" width="34" height="10" rx="2" fill="{shade_col}"/>
+        <rect x="156" y="178" width="34" height="10" rx="2" fill="{shade_col}"/>
+        """
+    elif shape == "bag":
+        art = f"""
+        <path d="M116 92 C116 54 172 54 172 92" fill="none" stroke="{shade_col}" stroke-width="6" stroke-linecap="round"/>
+        <rect x="86" y="92" width="116" height="88" rx="16" fill="{main_col}" stroke="{shade_col}" stroke-width="2.5"/>
+        <path d="M86 112 Q144 148 202 112 L202 96 Q202 92 194 92 L94 92 Q86 92 86 96 Z" fill="{shade_col}"/>
+        <rect x="137" y="124" width="14" height="18" rx="4" fill="#fbbf24"/>
+        """
+    elif shape == "glasses":
+        art = f"""
+        <path d="M64 114 L92 94 L112 94" fill="none" stroke="{shade_col}" stroke-width="5" stroke-linecap="round"/>
+        <path d="M224 114 L196 94 L176 94" fill="none" stroke="{shade_col}" stroke-width="5" stroke-linecap="round"/>
+        <rect x="74" y="102" width="58" height="44" rx="14" fill="#1e1b18" stroke="{main_col}" stroke-width="6"/>
+        <rect x="156" y="102" width="58" height="44" rx="14" fill="#1e1b18" stroke="{main_col}" stroke-width="6"/>
+        <path d="M132 116 Q144 108 156 116" fill="none" stroke="{main_col}" stroke-width="6" stroke-linecap="round"/>
+        <line x1="86" y1="112" x2="104" y2="134" stroke="rgba(255,255,255,0.35)" stroke-width="4" stroke-linecap="round"/>
+        <line x1="168" y1="112" x2="186" y2="134" stroke="rgba(255,255,255,0.35)" stroke-width="4" stroke-linecap="round"/>
+        """
+    elif shape == "knit":
+        art = f"""
+        <path d="M96 68 L126 56 Q144 70 162 56 L192 68 L214 146 L186 152 L176 102 L176 184 L112 184 L112 102 L102 152 L74 146 Z" fill="{main_col}" stroke="{shade_col}" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="M124 57 Q144 74 164 57" fill="none" stroke="{accent}" stroke-width="4"/>
+        <rect x="112" y="172" width="64" height="12" rx="3" fill="{shade_col}"/>
+        """
+    else:
+        art = f"""
+        <path d="M94 68 L128 54 L144 72 L160 54 L194 68 L214 120 L186 130 L176 104 L176 184 L112 184 L112 104 L102 130 L74 120 Z" fill="{main_col}" stroke="{shade_col}" stroke-width="2.5" stroke-linejoin="round"/>
+        <polygon points="128,54 144,84 120,76" fill="{shade_col}"/>
+        <polygon points="160,54 144,84 168,76" fill="{shade_col}"/>
+        <circle cx="144" cy="100" r="2.6" fill="#64748b"/><circle cx="144" cy="122" r="2.6" fill="#64748b"/><circle cx="144" cy="144" r="2.6" fill="#64748b"/>
+        """
+
+    label = xml_escape((name or category or sku_clean)[:26])
+    sku_xml = xml_escape(sku_clean)
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 288 240" width="288" height="240">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1120"/>
+      <stop offset="100%" stop-color="{bg1}"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="{accent}" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="{accent}" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="288" height="240" rx="18" fill="url(#bg)"/>
+  <circle cx="144" cy="112" r="102" fill="url(#glow)"/>
+  <ellipse cx="144" cy="198" rx="68" ry="10" fill="rgba(0,0,0,0.45)"/>
+  {art}
+  <rect x="14" y="14" width="102" height="22" rx="11" fill="rgba(15,23,42,0.78)" stroke="rgba(255,255,255,0.16)"/>
+  <text x="65" y="29" text-anchor="middle" fill="#e2e8f0" font-family="system-ui, sans-serif" font-size="10.5" font-weight="700">{sku_xml}</text>
+  <text x="144" y="224" text-anchor="middle" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="11" font-weight="600">{label}</text>
+</svg>"""
 
 
 # ---------------------------------------------------------------------------
@@ -178,6 +322,132 @@ class StyleLaneBackend:
                 "AWS credentials or DynamoDB tables not detected — running in Local Demo Mode "
                 f"({type(exc).__name__})."
             )
+
+    def reload_from_env(self):
+        """Reload .env settings and re-probe AWS STS, DynamoDB, and SNS."""
+        global APP_MODE, AWS_REGION, SNS_TOPIC_ARN, DEFAULT_ALERT_EMAIL
+        load_dotenv(ENV_FILE, override=True)
+        APP_MODE = os.environ.get("APP_MODE", "auto").strip().lower()
+        AWS_REGION = os.environ.get("AWS_REGION", "us-east-1").strip()
+        SNS_TOPIC_ARN = os.environ.get("SNS_TOPIC_ARN", "").strip()
+        DEFAULT_ALERT_EMAIL = os.environ.get(
+            "SNS_ALERT_EMAIL", "thallapureddysrivardhanreddy@gmail.com"
+        ).strip()
+        for key, env_key, default_name in (
+            ("users", "DDB_USERS_TABLE", "StyleLane_Users"),
+            ("stores", "DDB_STORES_TABLE", "StyleLane_Stores"),
+            ("inventory", "DDB_INVENTORY_TABLE", "StyleLane_Inventory"),
+            ("shipments", "DDB_SHIPMENTS_TABLE", "StyleLane_Shipments"),
+            ("alerts", "DDB_ALERTS_TABLE", "StyleLane_Alerts"),
+        ):
+            TABLES[key] = os.environ.get(env_key, default_name).strip()
+
+        self.mode = "local"
+        self.aws_identity = None
+        self.dynamodb_resource = None
+        self.dynamodb_client = None
+        self.sns_client = None
+        self.sts_client = None
+        self._initialize()
+
+    def verify_live_aws(self):
+        """Actively test STS credentials, DynamoDB tables, and SNS topic status."""
+        report = {
+            "ok": False,
+            "sts_ok": False,
+            "identity": None,
+            "missing_tables": [],
+            "sns_ok": False,
+            "error": "",
+        }
+        try:
+            self._build_boto_clients(fast_probe=False)
+            ident = self.sts_client.get_caller_identity()
+            report["sts_ok"] = True
+            report["identity"] = {
+                "account": ident.get("Account"),
+                "arn": ident.get("Arn"),
+                "user_id": ident.get("UserId"),
+            }
+            self.aws_identity = report["identity"]
+        except (NoCredentialsError, ClientError, BotoCoreError, Exception) as exc:
+            report["error"] = f"AWS IAM/STS check failed: {exc}"
+            return report
+
+        for table_name in TABLES.values():
+            try:
+                self.dynamodb_client.describe_table(TableName=table_name)
+            except ClientError:
+                report["missing_tables"].append(table_name)
+
+        if is_real_sns_arn(SNS_TOPIC_ARN):
+            try:
+                self.sns_client.get_topic_attributes(TopicArn=SNS_TOPIC_ARN)
+                report["sns_ok"] = True
+            except ClientError:
+                report["sns_ok"] = False
+
+        if not report["missing_tables"]:
+            self.mode = "aws"
+            self.status_reason = f"Verified connection to Amazon DynamoDB ({AWS_REGION}) via IAM identity."
+            report["ok"] = True
+        else:
+            report["error"] = (
+                "IAM credentials work, but missing DynamoDB tables: "
+                + ", ".join(report["missing_tables"])
+            )
+        return report
+
+    def provision_aws_resources(self, alert_email=""):
+        """Create missing StyleLane DynamoDB tables, SNS topic, and email subscription."""
+        global SNS_TOPIC_ARN
+        self._build_boto_clients(fast_probe=False)
+        ident = self.sts_client.get_caller_identity()
+        self.aws_identity = {
+            "account": ident.get("Account"),
+            "arn": ident.get("Arn"),
+            "user_id": ident.get("UserId"),
+        }
+
+        created_tables = []
+        for key, table_name in TABLES.items():
+            pk_name, _ = TABLE_KEY_SCHEMA[key]
+            try:
+                self.dynamodb_client.describe_table(TableName=table_name)
+            except ClientError as exc:
+                if exc.response["Error"].get("Code") != "ResourceNotFoundException":
+                    raise
+                self.dynamodb_client.create_table(
+                    TableName=table_name,
+                    KeySchema=[{"AttributeName": pk_name, "KeyType": "HASH"}],
+                    AttributeDefinitions=[{"AttributeName": pk_name, "AttributeType": "S"}],
+                    BillingMode="PAY_PER_REQUEST",
+                )
+                created_tables.append(table_name)
+
+        for table_name in created_tables:
+            waiter = self.dynamodb_client.get_waiter("table_exists")
+            waiter.wait(TableName=table_name, WaiterConfig={"Delay": 2, "MaxAttempts": 20})
+
+        if not is_real_sns_arn(SNS_TOPIC_ARN):
+            topic_resp = self.sns_client.create_topic(Name="StyleLane-Restock-Alerts")
+            SNS_TOPIC_ARN = topic_resp["TopicArn"]
+            os.environ["SNS_TOPIC_ARN"] = SNS_TOPIC_ARN
+            save_env_values({"SNS_TOPIC_ARN": SNS_TOPIC_ARN, "APP_MODE": "aws"})
+
+        sub_msg = ""
+        if alert_email and "@" in alert_email:
+            self.sns_client.subscribe(TopicArn=SNS_TOPIC_ARN, Protocol="email", Endpoint=alert_email)
+            sub_msg = f" Subscribed {alert_email} (confirm via Gmail inbox)."
+
+        self.mode = "aws"
+        self.status_reason = f"Connected to Amazon DynamoDB ({AWS_REGION}) via IAM identity."
+        seed_initial_data()
+        return {
+            "created_tables": created_tables,
+            "topic_arn": SNS_TOPIC_ARN,
+            "sub_msg": sub_msg,
+        }
 
     def _load_local_db(self):
         if not os.path.exists(LOCAL_DB_FILE):
@@ -320,6 +590,31 @@ class StyleLaneBackend:
             "sns": sns_info,
             "ec2_detected": is_ec2,
         }
+
+
+def save_env_values(updates):
+    """Create or update key=value entries in the local .env file (git-ignored)."""
+    lines = []
+    if os.path.exists(ENV_FILE):
+        with open(ENV_FILE, "r", encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+
+    remaining = dict(updates)
+    new_lines = []
+    for line in lines:
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#") and "=" in stripped:
+            k = stripped.split("=", 1)[0].strip()
+            if k in remaining:
+                new_lines.append(f"{k}={remaining.pop(k)}")
+                continue
+        new_lines.append(line)
+
+    for k, v in remaining.items():
+        new_lines.append(f"{k}={v}")
+
+    with open(ENV_FILE, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(new_lines) + "\n")
 
 
 db = StyleLaneBackend()
@@ -468,6 +763,7 @@ def seed_initial_data():
                 "unit_price": price,
                 "supplier": supplier,
                 "shelf_location": shelf,
+                "image_url": f"/product-image/{sku}?category={cat}",
                 "stock_status": compute_stock_status(qty, reorder),
                 "last_updated": now,
                 "updated_by": "system-seed",
@@ -811,6 +1107,13 @@ def dashboard():
     active_shipments = [s for s in shipments if s["status"] in ("Pending", "In Transit", "Delayed")]
     open_alerts = [a for a in alerts if not a.get("acknowledged")]
 
+    sku_image_map = {}
+    for i in inventory:
+        i["image_url"] = resolve_item_image(i)
+        sku_image_map.setdefault(i["sku"], i["image_url"])
+    for shp in active_shipments:
+        shp["image_url"] = sku_image_map.get(shp["sku"], f"/product-image/{shp['sku']}")
+
     # Per-store health summary for the multi-store visibility chart
     store_health = []
     for st in stores:
@@ -880,16 +1183,24 @@ def inventory():
 
     filtered = sorted(filtered, key=lambda i: (i["store_id"], i["sku"]))
 
-    # Annotate edit permission per item for clean template rendering
+    # Annotate edit permission and resolved product image per item
     for item in filtered:
         item["can_edit"] = can_manage_store(user, item["store_id"])
+        item["image_url"] = resolve_item_image(item)
 
     # Multi-store SKU comparison summary
     sku_matrix = {}
     for item in items:
+        img = resolve_item_image(item)
         entry = sku_matrix.setdefault(
             item["sku"],
-            {"sku": item["sku"], "product_name": item["product_name"], "stores": {}, "total_qty": 0},
+            {
+                "sku": item["sku"],
+                "product_name": item["product_name"],
+                "image_url": img,
+                "stores": {},
+                "total_qty": 0,
+            },
         )
         entry["stores"][item["store_id"]] = {
             "qty": int(item["quantity"]),
@@ -921,6 +1232,7 @@ def add_inventory_item():
     variant = request.form.get("variant", "Standard").strip()
     supplier = request.form.get("supplier", "Primary Supplier").strip()
     shelf_location = request.form.get("shelf_location", "Main Floor").strip()
+    image_url = sanitize_image_url(request.form.get("image_url", ""), sku, category)
 
     if not can_manage_store(user, store_id):
         flash("You can only add products to your assigned store.", "error")
@@ -958,6 +1270,7 @@ def add_inventory_item():
         "unit_price": round(unit_price, 2),
         "supplier": supplier,
         "shelf_location": shelf_location,
+        "image_url": image_url,
         "stock_status": compute_stock_status(quantity, reorder_level),
         "last_updated": utc_now_iso(),
         "updated_by": user["email"],
@@ -1045,6 +1358,9 @@ def update_inventory_details():
     item["unit_price"] = round(unit_price, 2)
     item["shelf_location"] = request.form.get("shelf_location", item["shelf_location"]).strip()
     item["supplier"] = request.form.get("supplier", item["supplier"]).strip()
+    raw_image = request.form.get("image_url", None)
+    if raw_image is not None:
+        item["image_url"] = sanitize_image_url(raw_image, item["sku"], item.get("category", "Apparel"))
     item["stock_status"] = compute_stock_status(int(item["quantity"]), reorder_level)
     item["last_updated"] = utc_now_iso()
     item["updated_by"] = user["email"]
@@ -1090,6 +1406,12 @@ def shipments():
         filtered_shipments = [s for s in all_shipments if s["status"] == status_filter]
     else:
         filtered_shipments = all_shipments
+
+    sku_image_map = {}
+    for inv in inventory_items:
+        sku_image_map.setdefault(inv["sku"], resolve_item_image(inv))
+    for shp in filtered_shipments:
+        shp["image_url"] = sku_image_map.get(shp["sku"], f"/product-image/{shp['sku']}")
 
     prefill_store = request.args.get("store_id", "")
     prefill_sku = request.args.get("sku", "")
@@ -1219,6 +1541,7 @@ def update_shipment_status():
                 "unit_price": 120.00,
                 "supplier": shipment["supplier"],
                 "shelf_location": "Receiving Bay",
+                "image_url": f"/product-image/{shipment['sku']}?category=Apparel",
                 "stock_status": compute_stock_status(added_qty, 10),
                 "last_updated": utc_now_iso(),
                 "updated_by": user["email"],
@@ -1330,9 +1653,17 @@ def alerts():
     else:
         filtered = all_alerts
 
+    inventory_items = db.scan_items("inventory")
+    sku_image_map = {}
+    for inv in inventory_items:
+        sku_image_map.setdefault(inv["sku"], resolve_item_image(inv))
+
     for a in filtered:
         a["can_ack"] = user["role"] == "admin" or (
             user["role"] == "store_manager" and a["store_id"] == user.get("assigned_store_id")
+        )
+        a["image_url"] = (
+            "" if a.get("sku") == "SNS-TEST" else sku_image_map.get(a.get("sku", ""), f"/product-image/{a.get('sku', 'SKU')}")
         )
 
     return render_template(
@@ -1484,7 +1815,106 @@ def update_user_role():
 @role_required("admin")
 def aws_status():
     diagnostics = db.get_diagnostics()
-    return render_template("aws_guide.html", diag=diagnostics)
+    return render_template(
+        "aws_guide.html",
+        diag=diagnostics,
+        default_alert_email=DEFAULT_ALERT_EMAIL,
+    )
+
+
+@app.route("/aws-status/verify", methods=["POST"])
+@role_required("admin")
+def verify_aws_status():
+    db.reload_from_env()
+    report = db.verify_live_aws()
+    if report["ok"]:
+        flash(
+            f"AWS Verified! Connected to account {report['identity']['account']} ({AWS_REGION}), "
+            f"all 5 DynamoDB tables ACTIVE, SNS {'ready' if report['sns_ok'] else 'topic not configured yet'}.",
+            "success",
+        )
+    elif report["sts_ok"]:
+        flash(report["error"], "warning")
+    else:
+        flash(
+            report["error"] or "AWS credentials not found. Add IAM keys below or attach an EC2 IAM Role.",
+            "error",
+        )
+    return redirect(url_for("aws_status"))
+
+
+@app.route("/aws-status/connect-env", methods=["POST"])
+@role_required("admin")
+def connect_aws_env():
+    access_key = request.form.get("aws_access_key_id", "").strip()
+    secret_key = request.form.get("aws_secret_access_key", "").strip()
+    region = request.form.get("aws_region", "us-east-1").strip() or "us-east-1"
+    alert_email = request.form.get("alert_email", DEFAULT_ALERT_EMAIL).strip()
+    sns_arn = request.form.get("sns_topic_arn", "").strip()
+
+    updates = {
+        "APP_MODE": "auto",
+        "AWS_REGION": region,
+        "SNS_ALERT_EMAIL": alert_email or DEFAULT_ALERT_EMAIL,
+    }
+    if access_key and secret_key:
+        updates["AWS_ACCESS_KEY_ID"] = access_key
+        updates["AWS_SECRET_ACCESS_KEY"] = secret_key
+    if sns_arn:
+        updates["SNS_TOPIC_ARN"] = sns_arn
+
+    save_env_values(updates)
+    db.reload_from_env()
+    report = db.verify_live_aws()
+
+    if report["ok"]:
+        flash(
+            f"Connected & verified AWS account {report['identity']['account']} in {region}! "
+            "All 5 DynamoDB tables are ACTIVE.",
+            "success",
+        )
+    elif report["sts_ok"]:
+        flash(
+            f"AWS IAM credentials verified (Account {report['identity']['account']})! "
+            "Click 'Provision Tables & SNS' to create any missing DynamoDB tables and subscribe your Gmail.",
+            "info",
+        )
+    else:
+        flash(
+            f"Saved settings to .env, but AWS authentication failed: {report['error']}",
+            "error",
+        )
+    return redirect(url_for("aws_status"))
+
+
+@app.route("/aws-status/provision", methods=["POST"])
+@role_required("admin")
+def provision_aws_stack():
+    alert_email = request.form.get("alert_email", DEFAULT_ALERT_EMAIL).strip()
+    try:
+        res = db.provision_aws_resources(alert_email=alert_email)
+        created_count = len(res["created_tables"])
+        msg = (
+            f"AWS Provisioned! Created {created_count} DynamoDB table(s), "
+            f"SNS Topic ready ({res['topic_arn']}).{res['sub_msg']}"
+        )
+        flash(msg, "success")
+    except (NoCredentialsError, ClientError, BotoCoreError, Exception) as exc:
+        flash(f"Provisioning failed: {exc}", "error")
+    return redirect(url_for("aws_status"))
+
+
+@app.route("/product-image/<sku>")
+def product_image(sku):
+    """Serve clean studio-styled SVG product artwork with zero static/ directory."""
+    category = request.args.get("category", "Apparel")
+    name = request.args.get("name", "")
+    svg_xml = render_product_svg(sku, category=category, name=name)
+    return Response(
+        svg_xml,
+        mimetype="image/svg+xml",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
 
 
 @app.route("/aws-status/subscribe-sns", methods=["POST"])

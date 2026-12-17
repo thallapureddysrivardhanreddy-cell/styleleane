@@ -555,6 +555,80 @@
       border-radius: 11px;
     }
 
+    /* Product Images & Catalog Cards */
+    .product-cell {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 210px;
+    }
+    .product-thumb {
+      width: 50px;
+      height: 50px;
+      border-radius: 11px;
+      object-fit: cover;
+      border: 1px solid var(--border-strong);
+      background: #0b1120;
+      flex-shrink: 0;
+      cursor: zoom-in;
+      transition: transform 0.16s ease, border-color 0.16s ease;
+    }
+    .product-thumb:hover {
+      transform: scale(1.06);
+      border-color: #818cf8;
+    }
+    .product-thumb-sm {
+      width: 38px;
+      height: 38px;
+      border-radius: 9px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      background: #0b1120;
+      flex-shrink: 0;
+      cursor: zoom-in;
+    }
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(255px, 1fr));
+      gap: 18px;
+    }
+    .gallery-card {
+      background: rgba(9, 14, 28, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .gallery-card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(99, 102, 241, 0.48);
+      box-shadow: var(--shadow-md);
+    }
+    .gallery-media {
+      position: relative;
+      height: 185px;
+      background: #070b16;
+      overflow: hidden;
+      border-bottom: 1px solid var(--border);
+    }
+    .gallery-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      cursor: zoom-in;
+      transition: transform 0.25s ease;
+    }
+    .gallery-card:hover .gallery-media img { transform: scale(1.03); }
+    .gallery-body {
+      padding: 15px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex: 1;
+    }
+
     @media (max-width: 960px) {
       .sidebar { transform: translateX(-100%); }
       .sidebar.open { transform: translateX(0); }
@@ -693,6 +767,23 @@
     {% block auth_content %}{% endblock %}
   {% endif %}
 
+  {% if current_user %}
+  <div class="modal-backdrop" id="imageLightboxModal">
+    <div class="modal" style="max-width:500px;">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title" id="lightboxTitle">Product Preview</div>
+          <div id="lightboxMeta" style="font-size:12px;color:var(--text-muted);margin-top:2px;"></div>
+        </div>
+        <button type="button" class="modal-close" onclick="closeModal('imageLightboxModal')">&times;</button>
+      </div>
+      <div class="modal-body" style="padding:16px;text-align:center;">
+        <img id="lightboxImg" src="" alt="Product preview" style="width:100%;max-height:360px;object-fit:contain;border-radius:12px;border:1px solid var(--border);background:#070b16;" />
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
   <script>
     function toggleSidebar(open) {
       const sb = document.getElementById('appSidebar');
@@ -754,6 +845,43 @@
       table.querySelectorAll('tbody tr').forEach((row) => {
         row.style.display = row.textContent.toLowerCase().includes(q) ? '' : 'none';
       });
+    }
+
+    function openImageLightbox(src, title, meta) {
+      const img = document.getElementById('lightboxImg');
+      const titleEl = document.getElementById('lightboxTitle');
+      const metaEl = document.getElementById('lightboxMeta');
+      if (!img) return;
+      img.src = src;
+      titleEl.textContent = title || 'Product Preview';
+      metaEl.textContent = meta || '';
+      openModal('imageLightboxModal');
+    }
+
+    function encodeProductImageUpload(fileInput, urlInputId, previewImgId) {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const image = new Image();
+        image.onload = () => {
+          const maxDim = 360;
+          const scale = Math.min(1, maxDim / Math.max(image.width, image.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(image.width * scale));
+          canvas.height = Math.max(1, Math.round(image.height * scale));
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+          const urlInput = document.getElementById(urlInputId);
+          const preview = document.getElementById(previewImgId);
+          if (urlInput) urlInput.value = dataUrl;
+          if (preview) preview.src = dataUrl;
+          showToast('Product image ready to save.', 'info');
+        };
+        image.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
     }
 
     function exportTableToCSV(tableId, filename) {

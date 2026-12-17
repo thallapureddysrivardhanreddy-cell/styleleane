@@ -90,15 +90,18 @@
         <input type="hidden" name="next" value="dashboard" />
         <div class="form-group" style="margin-bottom:0;">
           <label class="form-label" for="dashInvSelect">Store SKU</label>
-          <select class="select" id="dashInvSelect" name="inventory_id" required>
-            {% for item in all_inventory %}
-              {% if current_user.role == 'admin' or item.store_id == current_user.assigned_store_id %}
-                <option value="{{ item.inventory_id }}">
-                  {{ item.store_id }} | {{ item.sku }} — {{ item.product_name }} ({{ item.quantity }} left)
-                </option>
-              {% endif %}
-            {% endfor %}
-          </select>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <img id="dashQuickThumb" class="product-thumb-sm" src="{{ all_inventory[0].image_url if all_inventory else '/product-image/SKU-SL-101' }}" alt="Selected SKU" onclick="openImageLightbox(this.src, 'Selected Store SKU')" />
+            <select class="select" id="dashInvSelect" name="inventory_id" required onchange="updateDashThumb(this)">
+              {% for item in all_inventory %}
+                {% if current_user.role == 'admin' or item.store_id == current_user.assigned_store_id %}
+                  <option value="{{ item.inventory_id }}" data-image="{{ item.image_url|e }}">
+                    {{ item.store_id }} | {{ item.sku }} — {{ item.product_name }} ({{ item.quantity }} left)
+                  </option>
+                {% endif %}
+              {% endfor %}
+            </select>
+          </div>
         </div>
         <div style="display:flex;gap:10px;align-items:end;">
           <div class="form-group" style="margin-bottom:0;flex:1;">
@@ -174,7 +177,18 @@
                 <strong>{{ item.store_id }}</strong>
                 <div style="font-size:12px;color:var(--text-muted);">{{ item.sku }}</div>
               </td>
-              <td>{{ item.product_name }}</td>
+              <td>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <img
+                    class="product-thumb-sm"
+                    src="{{ item.image_url }}"
+                    alt="{{ item.product_name }}"
+                    onerror="this.onerror=null;this.src='/product-image/{{ item.sku }}?category={{ item.category|urlencode }}';"
+                    onclick="openImageLightbox(this.src, '{{ item.product_name|e }}', '{{ item.store_id }} • {{ item.sku }}')"
+                  />
+                  <span>{{ item.product_name }}</span>
+                </div>
+              </td>
               <td class="num">
                 {% if item.stock_status == 'Out of Stock' %}
                   <span class="badge badge-danger">0 / {{ item.reorder_level }}</span>
@@ -216,8 +230,18 @@
           {% for shp in active_shipments %}
             <tr>
               <td>
-                <strong>{{ shp.shipment_id }}</strong>
-                <div style="font-size:12px;color:var(--text-muted);">{{ shp.product_name }}</div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <img
+                    class="product-thumb-sm"
+                    src="{{ shp.image_url }}"
+                    alt="{{ shp.product_name }}"
+                    onclick="openImageLightbox(this.src, '{{ shp.product_name|e }}', '{{ shp.shipment_id }} • {{ shp.store_id }}')"
+                  />
+                  <div>
+                    <strong>{{ shp.shipment_id }}</strong>
+                    <div style="font-size:12px;color:var(--text-muted);">{{ shp.product_name }}</div>
+                  </div>
+                </div>
               </td>
               <td>{{ shp.store_id }}</td>
               <td class="num">+{{ shp.quantity_ordered }}</td>
@@ -239,4 +263,18 @@
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  function updateDashThumb(selectEl) {
+    const opt = selectEl.options[selectEl.selectedIndex];
+    const thumb = document.getElementById('dashQuickThumb');
+    if (opt && thumb && opt.dataset.image) {
+      thumb.src = opt.dataset.image;
+    }
+  }
+  const dashSelect = document.getElementById('dashInvSelect');
+  if (dashSelect) updateDashThumb(dashSelect);
+</script>
 {% endblock %}

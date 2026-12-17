@@ -5,8 +5,9 @@
 {% block content %}
 <div class="card" style="margin-bottom:20px;">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
-    <div style="display:flex;gap:8px;">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <button type="button" class="btn btn-primary" id="tabLedgerBtn" onclick="switchInvTab('ledger')">Store Inventory Ledger</button>
+      <button type="button" class="btn btn-secondary" id="tabGalleryBtn" onclick="switchInvTab('gallery')">Product Image Gallery</button>
       <button type="button" class="btn btn-secondary" id="tabMatrixBtn" onclick="switchInvTab('matrix')">Multi-Store SKU Matrix</button>
     </div>
 
@@ -20,7 +21,7 @@
 
   <!-- Filter Bar -->
   <form method="GET" action="{{ url_for('inventory') }}" class="filter-bar" style="margin-bottom:0;">
-    <input class="input" type="search" id="invSearch" placeholder="Search SKU, product, supplier..." oninput="filterTableRows('invSearch', 'inventoryTable')" />
+    <input class="input" type="search" id="invSearch" placeholder="Search SKU, product, supplier..." oninput="filterInventoryAllViews()" />
     <select class="select" name="store_id" onchange="this.form.submit()">
       <option value="ALL" {% if selected_store == 'ALL' %}selected{% endif %}>All Stores</option>
       {% for st in stores %}
@@ -66,8 +67,19 @@
           {% set clamped = 100 if ratio > 100 else ratio %}
           <tr>
             <td>
-              <strong>{{ item.product_name }}</strong>
-              <div style="font-size:12px;color:var(--text-muted);">{{ item.sku }} • {{ item.category }} • {{ item.supplier }}</div>
+              <div class="product-cell">
+                <img
+                  class="product-thumb"
+                  src="{{ item.image_url }}"
+                  alt="{{ item.product_name }}"
+                  onerror="this.onerror=null;this.src='/product-image/{{ item.sku }}?category={{ item.category|urlencode }}';"
+                  onclick="openImageLightbox(this.src, '{{ item.product_name|e }}', '{{ item.sku }} • {{ item.store_id }} • ${{ '%.2f'|format(item.unit_price) }}')"
+                />
+                <div>
+                  <strong>{{ item.product_name }}</strong>
+                  <div style="font-size:12px;color:var(--text-muted);">{{ item.sku }} &bull; {{ item.category }} &bull; {{ item.supplier }}</div>
+                </div>
+              </div>
             </td>
             <td>
               <span class="badge badge-neutral">{{ item.store_id }}</span>
@@ -113,7 +125,16 @@
                   <button
                     type="button"
                     class="btn btn-secondary btn-sm"
-                    onclick="openEditModal('{{ item.inventory_id }}', '{{ item.product_name|e }}', {{ item.reorder_level }}, {{ item.unit_price }}, '{{ item.shelf_location|e }}', '{{ item.supplier|e }}')"
+                    data-inv-id="{{ item.inventory_id }}"
+                    data-name="{{ item.product_name|e }}"
+                    data-sku="{{ item.sku }}"
+                    data-category="{{ item.category|e }}"
+                    data-reorder="{{ item.reorder_level }}"
+                    data-price="{{ item.unit_price }}"
+                    data-shelf="{{ item.shelf_location|e }}"
+                    data-supplier="{{ item.supplier|e }}"
+                    data-image="{{ item.image_url|e }}"
+                    onclick="openEditModalFromBtn(this)"
                   >Edit</button>
                 {% else %}
                   <span style="font-size:12px;color:var(--text-muted);">Read-only</span>
@@ -130,7 +151,81 @@
   </div>
 </div>
 
-<!-- Tab 2: Multi-Store SKU Comparison Matrix -->
+<!-- Tab 2: Product Image Gallery -->
+<div id="galleryTab" class="card" style="display:none;">
+  <div class="card-header">
+    <div>
+      <div class="card-title">Visual Product Catalog</div>
+      <div class="card-subtitle">Click any product image to enlarge, or use Edit to upload a custom product photo</div>
+    </div>
+  </div>
+  <div class="gallery-grid" id="inventoryGalleryGrid">
+    {% for item in items %}
+      <article class="gallery-card">
+        <div class="gallery-media">
+          <img
+            src="{{ item.image_url }}"
+            alt="{{ item.product_name }}"
+            onerror="this.onerror=null;this.src='/product-image/{{ item.sku }}?category={{ item.category|urlencode }}';"
+            onclick="openImageLightbox(this.src, '{{ item.product_name|e }}', '{{ item.sku }} • {{ item.store_id }} • {{ item.variant }}')"
+          />
+          <div style="position:absolute;top:10px;right:10px;">
+            {% if item.stock_status == 'In Stock' %}
+              <span class="badge badge-success">{{ item.quantity }} in stock</span>
+            {% elif item.stock_status == 'Low Stock' %}
+              <span class="badge badge-warning">{{ item.quantity }} low</span>
+            {% else %}
+              <span class="badge badge-danger">Out of Stock</span>
+            {% endif %}
+          </div>
+          <div style="position:absolute;bottom:10px;left:10px;">
+            <span class="badge badge-neutral" style="background:rgba(7,11,22,0.82);">{{ item.store_id }}</span>
+          </div>
+        </div>
+        <div class="gallery-body">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+            <div>
+              <strong style="font-size:14.5px;display:block;">{{ item.product_name }}</strong>
+              <span style="font-size:12px;color:var(--text-muted);">{{ item.sku }} &bull; {{ item.variant }}</span>
+            </div>
+            <span class="num" style="color:#c7d2fe;font-size:14px;">${{ "%.2f"|format(item.unit_price) }}</span>
+          </div>
+          <div style="font-size:12px;color:var(--text-muted);">
+            {{ item.store_name }} &bull; {{ item.shelf_location }}
+          </div>
+          <div style="display:flex;gap:6px;margin-top:auto;padding-top:6px;border-top:1px solid var(--border);flex-wrap:wrap;">
+            {% if item.can_edit %}
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                onclick="openAdjustModal('{{ item.inventory_id }}', '{{ item.product_name|e }}', '{{ item.store_id }}', {{ item.quantity }})"
+              >Adjust</button>
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                data-inv-id="{{ item.inventory_id }}"
+                data-name="{{ item.product_name|e }}"
+                data-sku="{{ item.sku }}"
+                data-category="{{ item.category|e }}"
+                data-reorder="{{ item.reorder_level }}"
+                data-price="{{ item.unit_price }}"
+                data-shelf="{{ item.shelf_location|e }}"
+                data-supplier="{{ item.supplier|e }}"
+                data-image="{{ item.image_url|e }}"
+                onclick="openEditModalFromBtn(this)"
+              >Image / Edit</button>
+            {% endif %}
+            <a href="{{ url_for('shipments', store_id=item.store_id, sku=item.sku) }}" class="btn btn-secondary btn-sm">Restock</a>
+          </div>
+        </div>
+      </article>
+    {% else %}
+      <div style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:26px;">No products match the selected filters.</div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- Tab 3: Multi-Store SKU Comparison Matrix -->
 <div id="matrixTab" class="card" style="display:none;">
   <div class="card-header">
     <div>
@@ -154,7 +249,17 @@
         {% for row in sku_matrix %}
           <tr>
             <td><strong>{{ row.sku }}</strong></td>
-            <td>{{ row.product_name }}</td>
+            <td>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <img
+                  class="product-thumb-sm"
+                  src="{{ row.image_url }}"
+                  alt="{{ row.product_name }}"
+                  onclick="openImageLightbox(this.src, '{{ row.product_name|e }}', '{{ row.sku }} • Network Total: {{ row.total_qty }}')"
+                />
+                <span>{{ row.product_name }}</span>
+              </div>
+            </td>
             {% for st in stores %}
               {% set cell = row.stores.get(st.store_id) %}
               <td class="num">
@@ -235,6 +340,16 @@
             <label class="form-label">Supplier</label>
             <input class="input" name="supplier" value="StyleLane Central Supply" />
           </div>
+          <div class="form-group full">
+            <label class="form-label">Product Image URL or Upload Photo (Optional)</label>
+            <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+              <img id="addImgPreview" class="product-thumb" src="/product-image/SKU-SL-210?category=Outerwear" alt="New product preview" />
+              <div style="flex:1;min-width:210px;display:flex;flex-direction:column;gap:8px;">
+                <input class="input" id="addImageUrl" name="image_url" placeholder="https://... or leave blank for studio artwork" oninput="if(this.value.trim()) document.getElementById('addImgPreview').src=this.value.trim();" />
+                <input class="input" type="file" accept="image/*" style="padding:6px 10px;font-size:12px;" onchange="encodeProductImageUpload(this, 'addImageUrl', 'addImgPreview')" />
+              </div>
+            </div>
+          </div>
         </div>
       </div>
       <div class="modal-foot">
@@ -308,6 +423,19 @@
             <label class="form-label">Supplier</label>
             <input class="input" name="supplier" id="editSupplier" required />
           </div>
+          <div class="form-group full">
+            <label class="form-label">Product Image URL or Upload New Photo</label>
+            <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+              <img id="editImgPreview" class="product-thumb" src="" alt="Product preview" />
+              <div style="flex:1;min-width:210px;display:flex;flex-direction:column;gap:8px;">
+                <input class="input" name="image_url" id="editImageUrl" placeholder="https://... or leave blank to reset to studio artwork" oninput="if(this.value.trim()) document.getElementById('editImgPreview').src=this.value.trim();" />
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                  <input class="input" type="file" accept="image/*" style="flex:1;padding:6px 10px;font-size:12px;" onchange="encodeProductImageUpload(this, 'editImageUrl', 'editImgPreview')" />
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="resetEditImage()">Use Studio Art</button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
       <div class="modal-foot" style="justify-content:space-between;">
@@ -328,11 +456,20 @@
 {% block extra_scripts %}
 <script>
   function switchInvTab(tab) {
-    const isLedger = tab === 'ledger';
-    document.getElementById('ledgerTab').style.display = isLedger ? 'block' : 'none';
-    document.getElementById('matrixTab').style.display = isLedger ? 'none' : 'block';
-    document.getElementById('tabLedgerBtn').className = isLedger ? 'btn btn-primary' : 'btn btn-secondary';
-    document.getElementById('tabMatrixBtn').className = isLedger ? 'btn btn-secondary' : 'btn btn-primary';
+    document.getElementById('ledgerTab').style.display = tab === 'ledger' ? 'block' : 'none';
+    document.getElementById('galleryTab').style.display = tab === 'gallery' ? 'block' : 'none';
+    document.getElementById('matrixTab').style.display = tab === 'matrix' ? 'block' : 'none';
+    document.getElementById('tabLedgerBtn').className = tab === 'ledger' ? 'btn btn-primary' : 'btn btn-secondary';
+    document.getElementById('tabGalleryBtn').className = tab === 'gallery' ? 'btn btn-primary' : 'btn btn-secondary';
+    document.getElementById('tabMatrixBtn').className = tab === 'matrix' ? 'btn btn-primary' : 'btn btn-secondary';
+  }
+
+  function filterInventoryAllViews() {
+    filterTableRows('invSearch', 'inventoryTable');
+    const q = document.getElementById('invSearch').value.trim().toLowerCase();
+    document.querySelectorAll('#inventoryGalleryGrid .gallery-card').forEach((card) => {
+      card.style.display = card.textContent.toLowerCase().includes(q) ? 'flex' : 'none';
+    });
   }
 
   function openAdjustModal(invId, name, storeId, currentQty) {
@@ -341,15 +478,26 @@
     openModal('adjustModal');
   }
 
-  function openEditModal(invId, name, reorder, price, shelf, supplier) {
-    document.getElementById('editInvId').value = invId;
-    document.getElementById('deleteInvId').value = invId;
-    document.getElementById('editSubtitle').textContent = name;
-    document.getElementById('editReorder').value = reorder;
-    document.getElementById('editPrice').value = price;
-    document.getElementById('editShelf').value = shelf;
-    document.getElementById('editSupplier').value = supplier;
+  let currentEditFallback = '';
+
+  function openEditModalFromBtn(btn) {
+    const d = btn.dataset;
+    currentEditFallback = `/product-image/${encodeURIComponent(d.sku)}?category=${encodeURIComponent(d.category)}`;
+    document.getElementById('editInvId').value = d.invId;
+    document.getElementById('deleteInvId').value = d.invId;
+    document.getElementById('editSubtitle').textContent = d.name;
+    document.getElementById('editReorder').value = d.reorder;
+    document.getElementById('editPrice').value = d.price;
+    document.getElementById('editShelf').value = d.shelf;
+    document.getElementById('editSupplier').value = d.supplier;
+    document.getElementById('editImageUrl').value = d.image || currentEditFallback;
+    document.getElementById('editImgPreview').src = d.image || currentEditFallback;
     openModal('editModal');
+  }
+
+  function resetEditImage() {
+    document.getElementById('editImageUrl').value = currentEditFallback;
+    document.getElementById('editImgPreview').src = currentEditFallback;
   }
 </script>
 {% endblock %}

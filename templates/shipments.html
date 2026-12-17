@@ -51,8 +51,18 @@
               <div style="font-size:12px;color:var(--text-muted);margin-top:3px;">{{ shp.store_name }}</div>
             </td>
             <td>
-              <strong>{{ shp.product_name }}</strong>
-              <div style="font-size:12px;color:var(--text-muted);">{{ shp.sku }} • {{ shp.supplier }}</div>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <img
+                  class="product-thumb-sm"
+                  src="{{ shp.image_url }}"
+                  alt="{{ shp.product_name }}"
+                  onclick="openImageLightbox(this.src, '{{ shp.product_name|e }}', '{{ shp.sku }} • {{ shp.store_id }}')"
+                />
+                <div>
+                  <strong>{{ shp.product_name }}</strong>
+                  <div style="font-size:12px;color:var(--text-muted);">{{ shp.sku }} &bull; {{ shp.supplier }}</div>
+                </div>
+              </div>
             </td>
             <td class="num">+{{ shp.quantity_ordered }} units</td>
             <td>
